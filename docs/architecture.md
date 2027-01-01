@@ -1,46 +1,46 @@
 # Architecture — ERPNext-Powered E-Commerce Platform
 
 > Single source of truth: **ERPNext**. Customer-facing surface: **Next.js**.
-> Identity: **Keycloak**. Payments: **Pesapal API 3.0**. Currency: **UGX**.
+> Identity: **server-mapped customer identity**. Payments: **Pesapal API 3.0**. Currency: **UGX**.
 
 ---
 
 ## 1. System Context
 
 ```
-                        ┌──────────────────────────────────────────────┐
-                        │                Internet / HTTPS              │
-                        └───────┬───────────────┬───────────────┬──────┘
-                                │               │               │
-                     shop.yourdomain.com  auth.yourdomain.com  erp.yourdomain.com
-                                │               │               │
-                        ┌───────▼───┐   ┌───────▼───────┐   ┌───▼───────────────┐
-                        │  Next.js   │   │   Keycloak    │   │   Frappe / Nginx  │
-                        │  Storefront│   │  (OIDC IdP)   │   │  (ERPNext web)    │
-                        │  Dashboards│   └───┬───────────┘   └───┬───────────────┘
-                        └───┬───────┘       │                   │
-                            │ server-side   │                   │
-                            │ (token auth)  │   ┌───────────────▼───────────────┐
-                            └───────────────┼──►│   Frappe / ERPNext backend     │
-                                            │   │   + custom_ecommerce app       │
-                                            │   │   (REST API, workers, jobs)    │
-                                            │   └───────┬───────────────┬───────┘
-                                            │           │               │
-                                            │   ┌───────▼───┐   ┌───────▼───────┐
-                                            │   │  MariaDB   │   │ Redis cache   │
-                                            │   └───────────┘   │ Redis queue    │
-                                            │                   └───────────────┘
-                                            │
-                                   ┌────────▼────────┐
-                                   │  Pesapal API 3.0│
-                                   │  (sandbox/prod) │
-                                   └─────────────────┘
+                         ┌──────────────────────────────────────────────┐
+                         │                Internet / HTTPS              │
+                         └───────────────┬───────────────┬──────────────┘
+                                         │               │
+                              shop.yourdomain.com   erp.yourdomain.com
+                                         │               │
+                         ┌───────────────▼───┐   ┌───────▼───────────────┐
+                         │  Next.js           │   │   Frappe / Nginx      │
+                         │  Storefront        │   │  (ERPNext web)        │
+                         │  Dashboards        │   └───────┬───────────────┘
+                         └────────┬──────────┘           │
+                                  │ server-side          │
+                                  │ (token auth)  ┌──────▼────────────────┐
+                                  └──────────────►│   Frappe / ERPNext    │
+                                                  │   backend + app       │
+                                                  │   (REST API, workers) │
+                                                  └───────┬───────────┬───┘
+                                                          │           │
+                                                  ┌───────▼───┐  ┌────▼───────┐
+                                                  │  MariaDB   │  │ Redis cache │
+                                                  └───────────┘  │ Redis queue │
+                                                                 └────────────┘
+                                                  ┌───────▼────────┐
+                                                  │  Pesapal API 3.0│
+                                                  │  (sandbox/prod) │
+                                                  └─────────────────┘
 ```
 
 - `shop.yourdomain.com` — Next.js storefront + customer/admin dashboards.
-- `auth.yourdomain.com` — Keycloak.
 - `erp.yourdomain.com` — ERPNext web / Frappe REST API.
-- MariaDB, Redis (cache + queue), websocket, scheduler, workers are **private** (internal network only).
+- MariaDB, Redis (cache + queue), websocket, scheduler, workers are **private** (not published).
+
+
 
 ---
 
@@ -51,7 +51,7 @@
 | Storefront       | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, React Hook Form, Zod |
 | Business backend | ERPNext + Frappe Framework + custom `custom_ecommerce` Frappe app (Python) |
 | Database         | MariaDB (ERPNext-supported architecture)  |
-| Identity         | Keycloak (OIDC, OAuth 2.0 Auth Code + PKCE), RBAC |
+| Identity         | Server-side session (HTTP-only cookie) mapped to an ERPNext `Customer`; role-based access |
 | Payments         | Pesapal API 3.0 (Mobile Money + bank)     |
 | Email            | Gmail / Google Workspace SMTP (sales@domainname.com) |
 | Infra            | Docker, Docker Compose (frappe_docker architecture), Dokploy |
@@ -87,10 +87,10 @@ accounting workflows remain authoritative.
 ## 4. What the Custom Frappe App Provides
 
 The `custom_ecommerce` Frappe app fills only the gaps ERPNext does not cover
-natively for a Keycloak/Pesapal storefront:
+natively for a Pesapal storefront:
 
-1. **Customer identity mapping** — `Customer Identity` DocType mapping a Keycloak
-   `sub` to an ERPNext `Customer` (plus a `keycloak_subject` custom field on
+1. **Customer identity mapping** — `Customer Identity` DocType mapping an identity
+   `subject` to an ERPNext `Customer` (plus an `identity_subject` custom field on
    `Customer` for direct lookup). Prevents trusting browser-supplied IDs.
 2. **E-commerce settings** — `Ecommerce Settings` (singleton) for Pesapal
    credentials/mode, payment destination (bank + mobile money), shipping
@@ -127,11 +127,10 @@ natively for a Keycloak/Pesapal storefront:
   `custom_ecommerce.api.get_*` methods and cache safe responses.
 - Authenticated customer data is served through `GET/POST /api/account/...`
   routes that:
-  1. verify the Keycloak token server-side (JWT signature, issuer, audience,
-     `azp`, expiry) using `jose`,
-  2. resolve the Keycloak `sub`,
-  3. pass `sub` to ERPNext methods which map it to the `Customer` and enforce
-     per-record ownership server-side.
+  1. verify the signed session cookie server-side using `jose`,
+  2. read the identity `subject` from the session,
+  3. pass `subject` to ERPNext methods which map it to the `Customer` and
+     enforce per-record ownership server-side.
 
 The browser talks **only** to Next.js. It never talks to ERPNext or Pesapal directly.
 
@@ -139,28 +138,23 @@ The browser talks **only** to Next.js. It never talks to ERPNext or Pesapal dire
 
 ## 6. Authentication & Identity Mapping
 
-1. Customer clicks **Sign in** → Next.js redirects to Keycloak
-   `/realms/<realm>/protocol/openid-connect/auth` with `response_type=code`,
-   `code_challenge`/`code_challenge_method=S256` (PKCE), `scope=openid email profile`.
-2. Keycloak authenticates (login, registration with email verification, or
-   password reset via Keycloak flows) and redirects back with an authorization code.
-3. Next.js exchanges the code at the token endpoint (PKCE verifier +
-   confidential-client secret) and obtains ID token + access token + refresh token.
-4. Next.js verifies the ID token (`jose`): signature (JWKS), `iss`, `aud`, `azp`,
-   `exp`, `nonce`. The session is stored in an **HTTP-only, secure, SameSite
-   cookie** (signed/encrypted), containing only opaque session state — not tokens
-   needed by the browser.
-5. On first sign-in, Next.js calls `custom_ecommerce.api.get_or_create_customer`
-   with the Keycloak `sub` + verified profile claims. ERPNext creates/links a
-   `Customer` and writes `keycloak_subject` (and a `Customer Identity` row).
-6. Every subsequent request maps `sub → Customer` **on the server**. The browser
-   never supplies an arbitrary customer id.
+1. Customer clicks **Sign in** → Next.js mints a signed session (in demo mode, a
+   fixed demo customer/administrator; a live deployment would substitute a real
+   identity provider here) and stores it in an **HTTP-only, secure, SameSite
+   cookie** containing only the verified identity claims — not backend tokens.
+2. The session carries a stable identity `subject` and a role (`customer` or
+   `administrator`).
+3. On first sign-in, Next.js calls `custom_ecommerce.api.get_or_create_customer`
+   with the `subject` + verified profile claims. ERPNext creates/links a
+   `Customer` and writes `identity_subject` (and a `Customer Identity` row).
+4. Every subsequent request maps `subject → Customer` **on the server**. The
+   browser never supplies an arbitrary customer id.
 
 **Roles (RBAC):**
-- `customer` — Keycloak realm role assigned on self-registration via a default
-  group/role mapper. Maps to ERPNext `Customer` portal-ish access only.
-- `administrator` — Keycloak realm role granted manually. Maps to ERPNext
-  admin-side endpoints guarded by `System Manager`/integration-user checks.
+- `customer` — storefront/customer-dashboard access; maps to the ERPNext
+  `Customer` owned by that identity.
+- `administrator` — admin-dashboard access; guarded by the ERPNext integration
+  account's role checks on the server.
 
 ---
 
@@ -235,11 +229,11 @@ Customer ──► Next.js checkout ──► ERPNext custom_ecommerce.api.check
   `frappe_docker` custom-image workflow). See `infrastructure/docker/Dockerfile`.
 - `docker-compose.yml` (dev) and `docker-compose.prod.yml` (prod) orchestrate:
   ERPNext backend, Frappe/Nginx web, MariaDB, Redis cache + queue, websocket,
-  scheduler, workers (default/short/long), Next.js, Keycloak + Keycloak DB.
-- Persistent volumes for MariaDB data, site files, and Keycloak DB.
+  scheduler, workers (default/short/long), and the Next.js storefront.
+- Persistent volumes for MariaDB data and site files.
 - Deployed via Dokploy as separate services/apps with internal networks,
   health checks, restart policies, HTTPS via reverse proxy.
-- Domains: `shop.yourdomain.com`, `erp.yourdomain.com`, `auth.yourdomain.com`.
+- Domains: `shop.yourdomain.com`, `erp.yourdomain.com`.
 
 See `docs/deployment.md` for the full GitHub → Dokploy guide.
 
@@ -247,7 +241,7 @@ See `docs/deployment.md` for the full GitHub → Dokploy guide.
 
 ## 11. Security Posture
 
-- Keycloak OIDC + PKCE, server-side JWT verification, HTTP-only secure session cookies.
+- Server-side session verification, HTTP-only secure session cookies.
 - Dedicated least-privilege ERPNext integration user (token auth), never the
   `Administrator` account, never exposed to the browser.
 - Customer ownership enforced server-side; administrator endpoints gated by role.
@@ -263,10 +257,10 @@ See `docs/deployment.md` for the full GitHub → Dokploy guide.
 | Data | Owner | Notes |
 |------|-------|-------|
 | Products, prices, images | ERPNext | Next.js caches read-only copies |
-| Customers, contacts, addresses | ERPNext | linked to Keycloak `sub` |
+| Customers, contacts, addresses | ERPNext | linked to identity `subject` |
 | Orders | ERPNext (`Sales Order`) | created via checkout API |
 | Invoices, payments | ERPNext (`Sales Invoice`, `Payment Entry`) | only from verified payments |
 | Stock | ERPNext (`Bin`, `SLE`, reservations) | never duplicated |
-| Identity | Keycloak | ERPNext stores only `sub` mapping |
+| Identity | Next.js session | ERPNext stores only the `identity_subject` mapping |
 | Payment tx / receipts / audit | `custom_ecommerce` DocTypes | integration-specific |
 | Settings | `Ecommerce Settings` singleton | admin-managed, audited |

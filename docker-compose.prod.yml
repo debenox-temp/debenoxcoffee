@@ -1,6 +1,9 @@
 # ============================================================================
 # Production overrides — use together with docker-compose.yml:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# The storefront (apps/web) is deployed as a separate Dokploy application, so
+# it is intentionally absent from this ERPNext-only Compose project.
 # ============================================================================
 
 services:
@@ -17,10 +20,6 @@ services:
     logging: *prod-logging
 
   websocket:
-    restart: always
-    logging: *prod-logging
-
-  worker-default:
     restart: always
     logging: *prod-logging
 
@@ -47,22 +46,3 @@ services:
   redis-queue:
     restart: always
     logging: *prod-logging
-
-  keycloak:
-    restart: always
-    logging: *prod-logging
-    command: start --hostname auth.yourdomain.com --proxy edge
-
-  keycloak-db:
-    restart: always
-    logging: *prod-logging
-
-  storefront:
-    restart: always
-    logging: *prod-logging
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/', r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 15s

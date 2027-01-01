@@ -116,7 +116,7 @@ export async function getCustomerProfile(sub: string): Promise<CustomerProfile> 
     return sub.includes("admin") ? DEMO_CUSTOMERS.admin : DEMO_CUSTOMERS.customer;
   }
   return erpnextCall<CustomerProfile>("custom_ecommerce.api.get_my_profile", {
-    params: { keycloak_sub: sub },
+    params: { subject: sub },
   });
 }
 
@@ -128,14 +128,14 @@ export async function updateCustomerProfile(
     return { ...DEMO_CUSTOMERS.customer, ...data };
   }
   return erpnextCall<CustomerProfile>("custom_ecommerce.api.update_my_profile", {
-    body: { keycloak_sub: sub, ...data },
+    body: { subject: sub, ...data },
   });
 }
 
 export async function getMyOrders(sub: string): Promise<OrderSummary[]> {
   if (isDemoMode()) return DEMO_ORDERS;
   const res = await erpnextCall<{ data: OrderSummary[] }>("custom_ecommerce.api.get_my_orders", {
-    params: { keycloak_sub: sub },
+    params: { subject: sub },
   });
   return res.data ?? [];
 }
@@ -143,14 +143,14 @@ export async function getMyOrders(sub: string): Promise<OrderSummary[]> {
 export async function getMyOrder(sub: string, orderName: string): Promise<OrderDetail | null> {
   if (isDemoMode()) return demoOrderDetail(orderName);
   return erpnextCall<OrderDetail>("custom_ecommerce.api.get_my_order", {
-    params: { keycloak_sub: sub, order_name: orderName },
+    params: { subject: sub, order_name: orderName },
   });
 }
 
 export async function getMyTransactions(sub: string): Promise<Transaction[]> {
   if (isDemoMode()) return DEMO_TRANSACTIONS;
   const res = await erpnextCall<{ data: Transaction[] }>("custom_ecommerce.api.get_my_transactions", {
-    params: { keycloak_sub: sub },
+    params: { subject: sub },
   });
   return res.data ?? [];
 }
@@ -158,7 +158,7 @@ export async function getMyTransactions(sub: string): Promise<Transaction[]> {
 export async function getMyReceipts(sub: string): Promise<Receipt[]> {
   if (isDemoMode()) return DEMO_RECEIPTS;
   const res = await erpnextCall<{ data: Receipt[] }>("custom_ecommerce.api.get_my_receipts", {
-    params: { keycloak_sub: sub },
+    params: { subject: sub },
   });
   return res.data ?? [];
 }
@@ -172,7 +172,7 @@ export async function getPaymentStatus(
   }
   return erpnextCall<{ payment_status: string; transaction_status?: string }>(
     "custom_ecommerce.api.get_payment_status",
-    { params: { keycloak_sub: sub, order_name: orderName } },
+    { params: { subject: sub, order_name: orderName } },
   );
 }
 
@@ -198,7 +198,7 @@ export async function checkout(sub: string, input: CheckoutInput): Promise<Check
   }
 
   return erpnextCall<CheckoutResult>("custom_ecommerce.api.checkout", {
-    body: { keycloak_sub: sub, ...input },
+    body: { subject: sub, ...input },
   });
 }
 

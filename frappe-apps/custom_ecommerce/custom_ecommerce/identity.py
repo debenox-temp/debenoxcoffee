@@ -1,6 +1,6 @@
-"""Mapping between Keycloak subjects and ERPNext Customer records.
+"""Mapping between authenticated identity subjects and ERPNext Customer records.
 
-The Keycloak ``sub`` is the only trusted identity token passed from the
+The identity ``subject`` is the only trusted identity token passed from the
 Next.js server. It is resolved server-side to an ERPNext Customer; browser
 supplied customer IDs are never accepted.
 """
@@ -14,14 +14,14 @@ from custom_ecommerce.utils import clean_text, not_found
 CUSTOMER_IDENTITY_DOCTYPE = "Customer Identity"
 
 
-def resolve_customer(keycloak_sub: str | None) -> "frappe.Document":
-    """Return the Customer linked to a Keycloak subject, or raise."""
-    keycloak_sub = clean_text(keycloak_sub, 200)
-    if not keycloak_sub:
+def resolve_customer(subject: str | None) -> "frappe.Document":
+    """Return the Customer linked to an identity subject, or raise."""
+    subject = clean_text(subject, 200)
+    if not subject:
         not_found("Missing identity.")
 
     customer_name = frappe.db.get_value(
-        CUSTOMER_IDENTITY_DOCTYPE, {"keycloak_subject": keycloak_sub}, "customer"
+        CUSTOMER_IDENTITY_DOCTYPE, {"identity_subject": subject}, "customer"
     )
     if not customer_name:
         not_found("No customer is linked to this identity.")
@@ -29,49 +29,49 @@ def resolve_customer(keycloak_sub: str | None) -> "frappe.Document":
     return frappe.get_doc("Customer", customer_name)
 
 
-def resolve_customer_name(keycloak_sub: str | None) -> str | None:
-    keycloak_sub = clean_text(keycloak_sub, 200)
-    if not keycloak_sub:
+def resolve_customer_name(subject: str | None) -> str | None:
+    subject = clean_text(subject, 200)
+    if not subject:
         return None
     return frappe.db.get_value(
-        CUSTOMER_IDENTITY_DOCTYPE, {"keycloak_subject": keycloak_sub}, "customer"
+        CUSTOMER_IDENTITY_DOCTYPE, {"identity_subject": subject}, "customer"
     )
 
 
-def get_or_create_customer(keycloak_sub: str, email: str | None = None,
+def get_or_create_customer(subject: str, email: str | None = None,
                            first_name: str | None = None,
                            last_name: str | None = None) -> "frappe.Document":
     """Resolve an existing mapping or create a Customer + mapping row.
 
     Returns the Customer document.
     """
-    keycloak_sub = clean_text(keycloak_sub, 200)
-    if not keycloak_sub:
-        frappe.throw("keycloak_sub is required.", frappe.ValidationError)
+    subject = clean_text(subject, 200)
+    if not subject:
+        frappe.throw("subject is required.", frappe.ValidationError)
 
     email = clean_text(email, 140)
     first_name = clean_text(first_name, 140)
     last_name = clean_text(last_name, 140)
 
-    existing = resolve_customer_name(keycloak_sub)
+    existing = resolve_customer_name(subject)
     if existing:
         customer = frappe.get_doc("Customer", existing)
         _sync_contact(customer, email, first_name, last_name)
         return customer
 
-    # Look for an existing Customer with the same keycloak_subject custom field
+    # Look for an existing Customer with the same identity_subject custom field
     # (covers customers created before the mapping table was introduced).
-    customer_name = frappe.db.get_value("Customer", {"keycloak_subject": keycloak_sub}, "name")
+    customer_name = frappe.db.get_value("Customer", {"identity_subject": subject}, "name")
     if customer_name:
         customer = frappe.get_doc("Customer", customer_name)
-        _ensure_mapping(keycloak_sub, customer, email)
+        _ensure_mapping(subject, customer, email)
         _sync_contact(customer, email, first_name, last_name)
         return customer
 
     # Look for a customer group that carries e-commerce customers.
     group = _customer_group()
 
-    customer_name = _customer_name(email, first_name, last_name, keycloak_sub)
+    customer_name = _customer_name(email, first_name, last_name, subject)
     customer = frappe.get_doc(
         {
             "doctype": "Customer",
@@ -80,23 +80,23 @@ def get_or_create_customer(keycloak_sub: str, email: str | None = None,
             "customer_group": group,
             "territory": frappe.db.get_single_value("Selling Settings", "territory")
             or "All Territories",
-            "keycloak_subject": keycloak_sub,
+            "identity_subject": subject,
         }
     )
     customer.insert(ignore_permissions=True)
 
-    _ensure_mapping(keycloak_sub, customer, email)
+    _ensure_mapping(subject, customer, email)
     _sync_contact(customer, email, first_name, last_name)
-    log("customer_linked", "Customer", customer.name, {"keycloak_subject": keycloak_sub})
+    log("customer_linked", "Customer", customer.name, {"identity_subject": subject})
     return customer
 
 
-def _ensure_mapping(keycloak_sub: str, customer: "frappe.Document", email: str | None) -> None:
-    if not frappe.db.exists(CUSTOMER_IDENTITY_DOCTYPE, {"keycloak_subject": keycloak_sub}):
+def _ensure_mapping(subject: str, customer: "frappe.Document", email: str | None) -> None:
+    if not frappe.db.exists(CUSTOMER_IDENTITY_DOCTYPE, {"identity_subject": subject}):
         frappe.get_doc(
             {
                 "doctype": CUSTOMER_IDENTITY_DOCTYPE,
-                "keycloak_subject": keycloak_sub,
+                "identity_subject": subject,
                 "customer": customer.name,
                 "email": email,
             }
@@ -156,9 +156,9 @@ def _customer_group() -> str:
     return "All Customer Groups"
 
 
-def _customer_name(email: str, first_name: str, last_name: str, keycloak_sub: str) -> str:
+def _customer_name(email: str, first_name: str, last_name: str, subject: str) -> str:
     if first_name or last_name:
         return " ".join(p for p in (first_name, last_name) if p).strip()
     if email:
         return email
-    return keycloak_sub[-12:]
+    return subject[-12:]

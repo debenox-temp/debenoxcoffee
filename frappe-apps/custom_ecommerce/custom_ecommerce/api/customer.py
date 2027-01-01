@@ -1,7 +1,7 @@
 """Customer-facing account endpoints.
 
-Identity is always resolved from the Keycloak ``sub`` supplied by the
-Next.js server (which has already verified the Keycloak token). The browser
+Identity is always resolved from the ``subject`` supplied by the
+Next.js server (which has already verified the caller's identity). The browser
 never supplies an arbitrary customer ID.
 """
 from __future__ import annotations
@@ -13,33 +13,33 @@ from custom_ecommerce.utils import clean_text, rate_limit, request_identifier, r
 
 
 @frappe.whitelist(allow_guest=False)
-def get_or_create_customer(keycloak_sub: str | None = None, email: str | None = None,
+def get_or_create_customer(subject: str | None = None, email: str | None = None,
                            first_name: str | None = None,
                            last_name: str | None = None) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    keycloak_sub = keycloak_sub or frappe.form_dict.get("keycloak_sub")
+    subject = subject or frappe.form_dict.get("subject")
     email = email or frappe.form_dict.get("email")
     first_name = first_name or frappe.form_dict.get("first_name")
     last_name = last_name or frappe.form_dict.get("last_name")
 
-    customer = identity.get_or_create_customer(keycloak_sub, email, first_name, last_name)
+    customer = identity.get_or_create_customer(subject, email, first_name, last_name)
     return _profile_payload(customer)
 
 
 @frappe.whitelist(allow_guest=False)
-def get_my_profile(keycloak_sub: str | None = None) -> dict:
+def get_my_profile(subject: str | None = None) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
     return _profile_payload(customer)
 
 
 @frappe.whitelist(allow_guest=False)
-def update_my_profile(keycloak_sub: str | None = None, **kwargs) -> dict:
+def update_my_profile(subject: str | None = None, **kwargs) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
 
     data = kwargs or frappe.form_dict
     # Whitelist of updatable fields.
@@ -109,7 +109,7 @@ def _profile_payload(customer: "frappe.Document") -> dict:
         "territory": customer.territory,
         "mobile_no": customer.mobile_no,
         "email": _primary_email(customer),
-        "keycloak_subject": customer.get("keycloak_subject"),
+        "identity_subject": customer.get("identity_subject"),
         "address": _primary_address(customer),
     }
 

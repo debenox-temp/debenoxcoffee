@@ -11,14 +11,15 @@ A production-oriented, single-vendor e-commerce platform for **Debenox Coffee**:
   stock, customers, orders, accounting, payments and receipts.
 - **Next.js (App Router + TypeScript + Tailwind + shadcn/ui)** is the
   customer-facing storefront, customer dashboard and administrator dashboard.
-- **Keycloak** provides OpenID Connect authentication (Authorization Code Flow
-  with PKCE) and role-based access control.
+- **Authentication** uses signed HTTP-only session cookies. Demo mode provides
+  a simulated customer/administrator login; live deployments authenticate via
+  an ERPNext integration account with role-based authorization.
 - **Pesapal API 3.0** processes Mobile Money and bank payments (UGX), with
   IPN-based verification, idempotency and receipt generation.
 - **Gmail/Google Workspace** sends transactional and receipt emails.
 
 > **No NestJS, Prisma or PostgreSQL is used.** ERPNext/MariaDB replaces the
-> backend; Keycloak's database is the only PostgreSQL component.
+> backend entirely.
 
 ---
 
@@ -32,7 +33,6 @@ ecommerce-platform/
 │   └── custom_ecommerce/         # Custom Frappe app (API, Pesapal, receipts, …)
 ├── infrastructure/
 │   ├── docker/                   # Frappe image (Dockerfile, apps.json)
-│   ├── keycloak/                 # Realm export
 │   └── deployment/               # Deployment notes
 ├── docs/
 │   ├── architecture.md
@@ -50,7 +50,7 @@ ecommerce-platform/
 ## Quick start (demo mode — no backend required)
 
 Runs the storefront with seeded Debenox Coffee data and a simulated login, so
-you can preview the full site without ERPNext, Keycloak or Pesapal.
+you can preview the full site without ERPNext or Pesapal.
 
 ```bash
 cd apps/web
@@ -73,9 +73,8 @@ are all computed from the seeded catalogue.
 3. One-time setup (see `docs/deployment.md`):
    - `bench new-site`, `install-app erpnext`, `install-app custom_ecommerce`
    - seed Debenox data: `bench --site <site> execute custom_ecommerce.seed.seed_debenox_data`
-   - import the Keycloak realm or create the `debenox-web` client + roles
-4. Configure the storefront env (`ERPNEXT_URL`, `ERPNEXT_API_KEY/SECRET`,
-   `KEYCLOAK_*`) and set `DEMO_MODE=false`.
+4. Configure the storefront env (`ERPNEXT_URL`, `ERPNEXT_API_KEY/SECRET`) and
+   set `DEMO_MODE=false`.
 
 ---
 
@@ -85,7 +84,6 @@ See `docs/architecture.md` for the full design.
 
 ```
 Browser ─► shop.yourdomain.com (Next.js)
-             ├─ OIDC (PKCE) ─► auth.yourdomain.com (Keycloak)
              └─ server-side ─► erp.yourdomain.com (ERPNext + custom_ecommerce)
                                    ├─ MariaDB (products/stock/orders/accounting)
                                    ├─ Redis (cache + queue)
@@ -97,7 +95,7 @@ Browser ─► shop.yourdomain.com (Next.js)
   Payment Entry, Payment Request, Warehouse, Bin, Stock Ledger Entry, stock
   reservation, Delivery Note, Email Account, Notification.
 - **Custom Frappe app (`custom_ecommerce`)** adds only what ERPNext lacks:
-  purpose-built storefront API, Keycloak → Customer identity mapping, Pesapal
+     purpose-built storefront API, identity → Customer mapping, Pesapal
   integration, payment transactions, receipts, fulfilment extensions, payment
   destination settings and audit logging.
 - **No duplicate databases.** Next.js holds no product/inventory/customer/
@@ -107,7 +105,7 @@ Browser ─► shop.yourdomain.com (Next.js)
 
 - `apps/web/src/lib/erpnext/client.ts` — server-side ERPNext REST client.
 - `apps/web/src/lib/storefront.ts` — storefront/admin use-cases (demo + live).
-- `apps/web/src/lib/auth/` — OIDC client + session handling.
+- `apps/web/src/lib/auth/` — session handling.
 - `frappe-apps/custom_ecommerce/custom_ecommerce/api/` — whitelisted API methods.
 - `frappe-apps/custom_ecommerce/custom_ecommerce/pesapal.py` — Pesapal client.
 - `frappe-apps/custom_ecommerce/custom_ecommerce/receipts.py` — PDF receipts.
@@ -119,7 +117,7 @@ Browser ─► shop.yourdomain.com (Next.js)
 |------|----------|
 | `docs/architecture.md` | Reused vs custom functionality, integration, data flow |
 | `docs/api-documentation.md` | Every endpoint, auth, request/response formats |
-| `docs/deployment.md` | ERPNext install, Keycloak, Pesapal, Gmail, Dokploy, backup |
+| `docs/deployment.md` | ERPNext install, Pesapal, Gmail, Dokploy, backup |
 | `docs/security.md` | Threat model, least privilege, payment/payment security |
 
 ## Testing
@@ -146,9 +144,8 @@ repository:
 
 - Pesapal merchant account (sandbox, then live) and IPN registration.
 - Gmail/Google Workspace App Password or OAuth for `sales@domainname.com`.
-- DNS + TLS certificates for the three domains.
+- DNS + TLS certificates for the domains.
 - Dokploy (or equivalent Docker host).
-- Keycloak administrator bootstrap and role assignment.
 
 The platform is not claimed to be production-ready against Pesapal until it has
 been exercised against the official Pesapal sandbox end-to-end.

@@ -1,12 +1,12 @@
 {
  "actions": [],
  "allow_rename": 1,
- "autoname": "field:keycloak_subject",
+ "autoname": "field:identity_subject",
  "creation": "2025-01-01 00:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "keycloak_subject",
+  "identity_subject",
   "customer",
   "email",
   "first_name",
@@ -15,9 +15,9 @@
  ],
  "fields": [
   {
-   "fieldname": "keycloak_subject",
+   "fieldname": "identity_subject",
    "fieldtype": "Data",
-   "label": "Keycloak Subject",
+   "label": "Identity Subject",
    "reqd": 1,
    "unique": 1,
    "search_index": 1,
