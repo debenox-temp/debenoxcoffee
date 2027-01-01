@@ -1,6 +1,7 @@
 import { query, queryOne, withTransaction } from "@/lib/db";
 import type {
   Category,
+  CheckoutConfig,
   CheckoutInput,
   CheckoutResult,
   CustomerProfile,
@@ -8,6 +9,7 @@ import type {
   OrderSummary,
   PaymentDestination,
   Product,
+  ProductInput,
   Receipt,
   Transaction,
 } from "@/lib/types";
@@ -61,6 +63,7 @@ function mapProduct(r: Row): Product {
     },
     stock_uom: r.stock_uom ? String(r.stock_uom) : undefined,
     is_stock_item: Boolean(r.is_stock_item),
+    reorder_level: num(r.reorder_level),
     images: Array.isArray(r.images) ? (r.images as string[]) : [],
   };
 }
@@ -70,10 +73,15 @@ function mapOrderSummary(r: Row): OrderSummary {
     name: String(r.name),
     transaction_date: txt(r.transaction_date),
     delivery_date: txt(r.delivery_date),
+    subtotal: num(r.subtotal),
+    vat_rate: num(r.vat_rate),
+    vat_amount: num(r.vat_amount),
+    charges: num(r.charges),
     grand_total: num(r.grand_total),
     currency: String(r.currency),
     status: txt(r.status),
     payment_status: txt(r.payment_status),
+    payment_method: txt(r.payment_method),
     fulfilment_method: txt(r.fulfilment_method),
     fulfilment_status: txt(r.fulfilment_status),
     creation: txt(r.created_at),
@@ -99,6 +107,7 @@ function mapReceipt(r: Row): Receipt {
   return {
     name: String(r.name),
     sales_order: txt(r.sales_order),
+    customer: txt(r.customer),
     amount: num(r.amount),
     currency: String(r.currency),
     payment_method: txt(r.payment_method),
@@ -195,6 +204,21 @@ export async function searchProducts(search: string): Promise<Product[]> {
 export async function getPaymentDestination(): Promise<PaymentDestination> {
   const row = await queryOne<Row>("SELECT value FROM settings WHERE key = 'payment_destination'");
   return (row?.value as PaymentDestination) ?? {};
+}
+
+async function getNumberSetting(key: string, fallback: number): Promise<number> {
+  const row = await queryOne<Row>("SELECT value FROM settings WHERE key = $1", [key]);
+  const v = row?.value;
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export async function getCheckoutConfig(): Promise<CheckoutConfig> {
+  const [vatRate, deliveryFee] = await Promise.all([
+    getNumberSetting("vat_rate", 18),
+    getNumberSetting("delivery_fee", 5000),
+  ]);
+  return { vat_rate: vatRate, delivery_fee: deliveryFee };
 }
 
 // ---------------------------------------------------------------------------
@@ -323,8 +347,9 @@ export async function checkout(sub: string, input: CheckoutInput): Promise<Check
     throw new Error("Cart is empty");
   }
 
-  const products = await query<Row>("SELECT * FROM products WHERE item_code = ANY($1::text[])", [
-    codes,
+  const [products, config] = await Promise.all([
+    query<Row>("SELECT * FROM products WHERE item_code = ANY($1::text[])", [codes]),
+    getCheckoutConfig(),
   ]);
   const byCode = new Map(products.map((p) => [String(p.item_code), p]));
 
@@ -340,7 +365,12 @@ export async function checkout(sub: string, input: CheckoutInput): Promise<Check
     return { code: line.item_code, name: String(p.name), qty, rate, amount: rate * qty };
   });
 
-  const grandTotal = items.reduce((sum, i) => sum + i.amount, 0);
+  // Totals are computed server-side only — never trust client-submitted prices.
+  const subtotal = items.reduce((sum, i) => sum + i.amount, 0);
+  const vatRate = config.vat_rate;
+  const vatAmount = Math.round(subtotal * vatRate) / 100;
+  const charges = input.fulfilment_method === "Delivery" ? config.delivery_fee : 0;
+  const grandTotal = Math.round((subtotal + vatAmount + charges) * 100) / 100;
 
   return withTransaction(async (client) => {
     const orderSeq = await client.query<{ n: string }>("SELECT nextval('order_seq') AS n");
@@ -350,17 +380,23 @@ export async function checkout(sub: string, input: CheckoutInput): Promise<Check
 
     await client.query(
       `INSERT INTO orders
-         (name, customer, transaction_date, delivery_date, grand_total, currency, status,
-          payment_status, fulfilment_method, fulfilment_status, contact_phone,
-          delivery_address_line, district, city_town, delivery_instructions,
-          collection_location, collection_instructions)
+         (name, customer, transaction_date, delivery_date, subtotal, vat_rate, vat_amount,
+          charges, grand_total, currency, status, payment_status, payment_method,
+          fulfilment_method, fulfilment_status, contact_phone, delivery_address_line,
+          district, city_town, delivery_instructions, collection_location,
+          collection_instructions)
        VALUES
-         ($1, $2, CURRENT_DATE, NULL, $3, 'UGX', 'Draft', 'Pending', $4, 'Awaiting payment',
-          $5, $6, $7, $8, $9, $10, $11)`,
+         ($1, $2, CURRENT_DATE, NULL, $3, $4, $5, $6, $7, 'UGX', 'Draft', 'Pending', $8,
+          $9, 'Awaiting payment', $10, $11, $12, $13, $14, $15, $16)`,
       [
         orderName,
         sub,
+        subtotal,
+        vatRate,
+        vatAmount,
+        charges,
         grandTotal,
+        input.payment_method,
         input.fulfilment_method,
         input.contact_phone,
         input.delivery_address_line ?? null,
@@ -385,15 +421,20 @@ export async function checkout(sub: string, input: CheckoutInput): Promise<Check
 
     await client.query(
       `INSERT INTO transactions
-         (name, merchant_reference, sales_order, customer, amount, currency, status, order_tracking_id)
-       VALUES ($1, $2, $3, $4, $5, 'UGX', 'Pending', $6)`,
-      [txnName, orderName, orderName, sub, grandTotal, `track-${orderName}`],
+         (name, merchant_reference, sales_order, customer, amount, currency, status, payment_method, order_tracking_id)
+       VALUES ($1, $2, $3, $4, $5, 'UGX', 'Pending', $6, $7)`,
+      [txnName, orderName, orderName, sub, grandTotal, input.payment_method, `track-${orderName}`],
     );
 
     return {
       sales_order: orderName,
+      subtotal,
+      vat_rate: vatRate,
+      vat_amount: vatAmount,
+      charges,
       grand_total: grandTotal,
       currency: "UGX",
+      payment_method: input.payment_method,
       order_tracking_id: `track-${orderName}`,
       redirect_url: `/checkout/success?reference=${orderName}`,
       payment_transaction: txnName,
@@ -450,6 +491,11 @@ export async function getAnalytics(params: { fromDate?: string; toDate?: string 
 export async function adminGetProducts(): Promise<Product[]> {
   const rows = await query<Row>("SELECT * FROM products ORDER BY name");
   return rows.map(mapProduct);
+}
+
+export async function adminGetProduct(itemCode: string): Promise<Product | null> {
+  const row = await queryOne<Row>("SELECT * FROM products WHERE item_code = $1", [itemCode]);
+  return row ? mapProduct(row) : null;
 }
 
 export async function adminGetOrders(): Promise<OrderSummary[]> {
@@ -524,4 +570,184 @@ export async function adminUpdatePaymentSettings(data: PaymentDestination) {
     [JSON.stringify(data)],
   );
   return data;
+}
+
+// ---------------------------------------------------------------------------
+// Admin — product management
+// ---------------------------------------------------------------------------
+
+function normalizeItemCode(value: string): string {
+  return value.trim().toUpperCase().replace(/\s+/g, "-");
+}
+
+export async function adminCreateProduct(input: ProductInput): Promise<Product> {
+  const code = normalizeItemCode(input.item_code);
+  if (!code) throw new Error("Item code is required");
+  if (!input.name.trim()) throw new Error("Name is required");
+  if (!(input.price_rate >= 0)) throw new Error("Price must be zero or more");
+
+  await query(
+    `INSERT INTO products
+       (item_code, name, item_group, description, route, price_rate, currency, price_list,
+        stock_qty, reserved_qty, reorder_level, warehouse, stock_uom, is_stock_item, is_active, images)
+     VALUES
+       ($1, $2, $3, $4, $5, $6, 'UGX', 'Standard Selling', $7, 0, $8, $9, $10, $11, $12, '[]'::jsonb)`,
+    [
+      code,
+      input.name.trim(),
+      input.item_group.trim() || "General",
+      input.description ?? null,
+      `/products/${code}`,
+      input.price_rate,
+      input.stock_qty ?? 0,
+      input.reorder_level ?? 0,
+      input.warehouse ?? "Stores - DC",
+      input.stock_uom ?? "Nos",
+      input.is_stock_item ?? true,
+      input.is_active ?? true,
+    ],
+  );
+
+  const row = await queryOne<Row>("SELECT * FROM products WHERE item_code = $1", [code]);
+  if (!row) throw new Error("Failed to create product");
+  return mapProduct(row);
+}
+
+export async function adminUpdateProduct(itemCode: string, input: ProductInput): Promise<Product> {
+  if (!input.name.trim()) throw new Error("Name is required");
+  if (!(input.price_rate >= 0)) throw new Error("Price must be zero or more");
+
+  const row = await queryOne<Row>(
+    `UPDATE products
+        SET name = $2, item_group = $3, description = $4, price_rate = $5,
+            stock_qty = $6, reorder_level = $7, warehouse = $8, stock_uom = $9,
+            is_active = $10, is_stock_item = $11, updated_at = now()
+      WHERE item_code = $1
+      RETURNING *`,
+    [
+      itemCode,
+      input.name.trim(),
+      input.item_group.trim() || "General",
+      input.description ?? null,
+      input.price_rate,
+      input.stock_qty ?? 0,
+      input.reorder_level ?? 0,
+      input.warehouse ?? "Stores - DC",
+      input.stock_uom ?? "Nos",
+      input.is_active ?? true,
+      input.is_stock_item ?? true,
+    ],
+  );
+  if (!row) throw new Error("Product not found");
+  return mapProduct(row);
+}
+
+export async function adminDeleteProduct(itemCode: string): Promise<void> {
+  await query("DELETE FROM products WHERE item_code = $1", [itemCode]);
+}
+
+// ---------------------------------------------------------------------------
+// Admin — payment recording + receipts
+// ---------------------------------------------------------------------------
+
+export async function adminRecordPayment(orderName: string): Promise<Receipt> {
+  return withTransaction(async (client) => {
+    const order = await client.query<Row>("SELECT * FROM orders WHERE name = $1 FOR UPDATE", [orderName]);
+    if (!order.rows[0]) throw new Error("Order not found");
+
+    const txn = await client.query<Row>(
+      `SELECT * FROM transactions WHERE sales_order = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [orderName],
+    );
+
+    if (order.rows[0].payment_status === "Successful") {
+      // Idempotent: return the existing receipt if already recorded.
+      const existing = await client.query<Row>("SELECT * FROM receipts WHERE sales_order = $1", [orderName]);
+      if (existing.rows[0]) {
+        return mapReceipt(existing.rows[0]);
+      }
+    }
+
+    const seq = await client.query<{ n: string }>("SELECT nextval('receipt_seq') AS n");
+    const year = new Date().getFullYear();
+    const receiptName = `RCP-${year}-${String(seq.rows[0].n).padStart(5, "0")}`;
+
+    await client.query(
+      `UPDATE orders SET payment_status = 'Successful', status = 'Completed' WHERE name = $1`,
+      [orderName],
+    );
+
+    if (txn.rows[0]) {
+      await client.query(
+        `UPDATE transactions SET status = 'Successful', pesapal_confirmation_code = COALESCE(pesapal_confirmation_code, $2)
+          WHERE name = $1`,
+        [txn.rows[0].name as string, `CONF-${orderName}`],
+      );
+    }
+
+    await client.query(
+      `INSERT INTO receipts
+         (name, sales_order, customer, amount, currency, payment_method, pesapal_reference, payment_date)
+       VALUES ($1, $2, $3, $4, 'UGX', $5, $6, now())`,
+      [
+        receiptName,
+        orderName,
+        order.rows[0].customer as string,
+        order.rows[0].grand_total as number,
+        (order.rows[0].payment_method as string) ?? (txn.rows[0]?.payment_method as string) ?? "Bank",
+        `CONF-${orderName}`,
+      ],
+    );
+
+    const row = await client.query<Row>("SELECT * FROM receipts WHERE name = $1", [receiptName]);
+    return mapReceipt(row.rows[0]);
+  });
+}
+
+export interface ReceiptPdfData {
+  receipt: Receipt;
+  order: OrderDetail;
+  customer: CustomerProfile;
+}
+
+export async function getReceiptForPdf(name: string): Promise<ReceiptPdfData | null> {
+  const receipt = await queryOne<Row>("SELECT * FROM receipts WHERE name = $1", [name]);
+  if (!receipt) return null;
+
+  const order = await queryOne<Row>("SELECT * FROM orders WHERE name = $1", [receipt.sales_order]);
+  const customer = await queryOne<Row>("SELECT * FROM customers WHERE id = $1", [receipt.customer]);
+  const items = order
+    ? await query<Row>("SELECT * FROM order_items WHERE order_name = $1 ORDER BY id", [order.name])
+    : [];
+
+  const orderDetail: OrderDetail = order
+    ? {
+        ...mapOrderSummary(order),
+        contact_phone: txt(order.contact_phone),
+        delivery_address_line: txt(order.delivery_address_line),
+        district: txt(order.district),
+        city_town: txt(order.city_town),
+        collection_location: txt(order.collection_location),
+        items: items.map((i) => ({
+          item_code: String(i.item_code),
+          item_name: String(i.item_name),
+          qty: num(i.qty),
+          rate: num(i.rate),
+          amount: num(i.amount),
+        })),
+      }
+    : {
+        name: String(receipt.sales_order ?? ""),
+        grand_total: num(receipt.amount),
+        currency: "UGX",
+        items: [],
+      };
+
+  return {
+    receipt: mapReceipt(receipt),
+    order: orderDetail,
+    customer: customer
+      ? mapProfile(customer)
+      : { customer: String(receipt.customer ?? ""), customer_name: "Customer" },
+  };
 }

@@ -2,14 +2,14 @@ import { Download, FileText } from "lucide-react";
 import { AccountShell } from "@/components/account/account-shell";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { requireSession } from "@/lib/auth/session";
+import { requireCustomer } from "@/lib/auth/session";
 import { getMyReceipts } from "@/lib/storefront";
 import { formatUGX, formatDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export default async function ReceiptsPage() {
-  const session = await requireSession();
+  const session = await requireCustomer();
   const receipts = await getMyReceipts(session.sub);
 
   return (
@@ -35,15 +35,11 @@ export default async function ReceiptsPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="font-semibold">{formatUGX(r.amount)}</span>
-                  {r.pdf_file ? (
-                    <Button asChild variant="outline" size="sm">
-                      <a href={r.pdf_file} target="_blank" rel="noreferrer">
-                        <Download className="mr-2 h-4 w-4" /> PDF
-                      </a>
-                    </Button>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">PDF not available</span>
-                  )}
+                  <Button asChild variant="outline" size="sm">
+                    <a href={`/api/receipts/${r.name}/pdf`} target="_blank" rel="noreferrer">
+                      <Download className="mr-2 h-4 w-4" /> PDF
+                    </a>
+                  </Button>
                 </div>
               </CardContent>
             </Card>

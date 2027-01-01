@@ -5,12 +5,16 @@ import { env } from "@/lib/env";
 
 export const SESSION_COOKIE = "debenox_session";
 
+export type UserRole = "admin" | "customer";
+
 export interface Session {
+  /** Stable user id (users.id). Equals customers.id for customer accounts. */
   sub: string;
+  username: string;
   email: string;
   name: string;
-  givenName?: string;
-  familyName?: string;
+  role: UserRole;
+  /** Derived authorization roles: ["administrator"] or ["customer"]. */
   roles: string[];
 }
 
@@ -31,13 +35,14 @@ export async function createSessionToken(session: Session, expiresIn = "8h"): Pr
 export async function verifySessionToken(token: string): Promise<Session | null> {
   try {
     const { payload } = await jwtVerify(token, secretKey());
+    const role = payload.role === "admin" ? "admin" : "customer";
     return {
       sub: String(payload.sub ?? ""),
+      username: String(payload.username ?? ""),
       email: String(payload.email ?? ""),
       name: String(payload.name ?? ""),
-      givenName: payload.givenName ? String(payload.givenName) : undefined,
-      familyName: payload.familyName ? String(payload.familyName) : undefined,
-      roles: Array.isArray(payload.roles) ? (payload.roles as string[]) : [],
+      role,
+      roles: role === "admin" ? ["administrator"] : ["customer"],
     };
   } catch {
     return null;
@@ -70,6 +75,20 @@ export async function requireRole(role: string): Promise<Session> {
   return session;
 }
 
-export function isDemoSession(session: Session): boolean {
-  return session.sub.startsWith("demo-");
+/** Require an administrator session. */
+export async function requireAdmin(): Promise<Session> {
+  return requireRole("administrator");
+}
+
+/** Require a customer session; admins are sent to the admin console. */
+export async function requireCustomer(): Promise<Session> {
+  const session = await requireSession();
+  if (session.role !== "customer") {
+    redirect("/admin");
+  }
+  return session;
+}
+
+export function isAdmin(session: Session): boolean {
+  return session.role === "admin";
 }

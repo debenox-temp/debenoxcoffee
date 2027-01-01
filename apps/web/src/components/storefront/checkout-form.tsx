@@ -14,9 +14,12 @@ import { Textarea } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useCart } from "@/components/storefront/cart-provider";
 import { formatUGX } from "@/lib/format";
+import { Banknote, Smartphone } from "lucide-react";
+import type { PaymentMethod } from "@/lib/types";
 
 const schema = z.object({
   fulfilment_method: z.enum(["Delivery", "Collection"]),
+  payment_method: z.enum(["Mobile Money", "Bank"]),
   contact_phone: z.string().min(3, "Phone number is required"),
   delivery_address_line: z.string().optional(),
   district: z.string().optional(),
@@ -28,16 +31,31 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-export function CheckoutForm({ sub, email }: { sub: string; email: string }) {
+export function CheckoutForm({
+  email,
+  vatRate,
+  deliveryFee,
+}: {
+  email: string;
+  vatRate: number;
+  deliveryFee: number;
+}) {
   const { items, total } = useCart();
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [method, setMethod] = React.useState<"Delivery" | "Collection">("Delivery");
+  const [payMethod, setPayMethod] = React.useState<PaymentMethod>("Mobile Money");
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { fulfilment_method: "Delivery", contact_phone: "" },
+    defaultValues: { fulfilment_method: "Delivery", payment_method: "Mobile Money", contact_phone: "" },
   });
+
+  // Preview only — the authoritative total is recalculated server-side.
+  const subtotal = total;
+  const vatAmount = Math.round(subtotal * vatRate) / 100;
+  const charges = method === "Delivery" ? deliveryFee : 0;
+  const grandTotal = Math.round((subtotal + vatAmount + charges) * 100) / 100;
 
   async function onSubmit(values: FormValues) {
     setSubmitting(true);
@@ -47,7 +65,6 @@ export function CheckoutForm({ sub, email }: { sub: string; email: string }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          sub,
           cart: items.map((i) => ({ item_code: i.item_code, qty: i.qty })),
           ...values,
         }),
@@ -104,6 +121,43 @@ export function CheckoutForm({ sub, email }: { sub: string; email: string }) {
                     <p className="text-sm text-muted-foreground">
                       {m === "Delivery" ? "We deliver to your address" : "Pick up your order"}
                     </p>
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Payment method */}
+          <Card>
+            <CardContent className="p-6">
+              <h2 className="text-lg font-semibold">Payment method</h2>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    { value: "Mobile Money", label: "Mobile Money", hint: "MTN / Airtel Money" },
+                    { value: "Bank", label: "Bank transfer", hint: "Pay to our bank account" },
+                  ] as { value: PaymentMethod; label: string; hint: string }[]
+                ).map((m) => (
+                  <button
+                    key={m.value}
+                    type="button"
+                    onClick={() => {
+                      setPayMethod(m.value);
+                      form.setValue("payment_method", m.value);
+                    }}
+                    className={`rounded-xl border p-4 text-left transition-colors ${
+                      payMethod === m.value ? "border-brand-700 bg-brand-50" : "hover:bg-muted"
+                    }`}
+                  >
+                    <p className="flex items-center gap-2 font-semibold">
+                      {m.value === "Mobile Money" ? (
+                        <Smartphone className="h-4 w-4" />
+                      ) : (
+                        <Banknote className="h-4 w-4" />
+                      )}
+                      {m.label}
+                    </p>
+                    <p className="text-sm text-muted-foreground">{m.hint}</p>
                   </button>
                 ))}
               </div>
@@ -177,7 +231,7 @@ export function CheckoutForm({ sub, email }: { sub: string; email: string }) {
 
           <Button type="submit" size="lg" className="w-full" disabled={submitting}>
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
-            {submitting ? "Processing…" : `Pay ${formatUGX(total)} securely`}
+            {submitting ? "Processing…" : `Place order · ${formatUGX(grandTotal)}`}
           </Button>
         </form>
 
@@ -196,9 +250,24 @@ export function CheckoutForm({ sub, email }: { sub: string; email: string }) {
                 ))}
               </div>
               <Separator className="my-4" />
+              <div className="space-y-1.5 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Subtotal</span>
+                  <span>{formatUGX(subtotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">VAT ({vatRate}%)</span>
+                  <span>{formatUGX(vatAmount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{method === "Delivery" ? "Delivery fee" : "Collection"}</span>
+                  <span>{method === "Delivery" ? formatUGX(charges) : "Free"}</span>
+                </div>
+              </div>
+              <Separator className="my-4" />
               <div className="flex justify-between text-lg font-semibold">
                 <span>Total</span>
-                <span>{formatUGX(total)}</span>
+                <span>{formatUGX(grandTotal)}</span>
               </div>
             </CardContent>
           </Card>

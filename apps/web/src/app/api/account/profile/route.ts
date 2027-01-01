@@ -20,6 +20,9 @@ export async function POST(req: Request) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (session.role !== "customer") {
+    return NextResponse.json({ error: "Administrators cannot edit a customer profile" }, { status: 403 });
+  }
 
   let body: unknown;
   try {

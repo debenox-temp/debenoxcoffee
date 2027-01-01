@@ -1,17 +1,56 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { Coffee, ShieldCheck, Sparkles } from "lucide-react";
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Coffee, Loader2 } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
-interface LoginFormProps {
-  next?: string;
-}
+const schema = z.object({
+  identifier: z.string().min(1, "Username or email is required"),
+  password: z.string().min(1, "Password is required"),
+});
 
-export function LoginForm({ next }: LoginFormProps) {
-  const searchParams = useSearchParams();
-  const target = next ?? searchParams.get("next") ?? "/account";
+type FormValues = z.infer<typeof schema>;
+
+export function LoginForm({ next }: { next?: string }) {
+  const router = useRouter();
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { identifier: "", password: "" },
+  });
+
+  async function onSubmit(values: FormValues) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...values, next }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Unable to sign in.");
+        return;
+      }
+      router.replace(data.redirect ?? "/account");
+      router.refresh();
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <div className="container flex justify-center py-16">
@@ -21,24 +60,52 @@ export function LoginForm({ next }: LoginFormProps) {
             <Coffee className="h-6 w-6" />
           </div>
           <CardTitle className="text-2xl">Welcome back</CardTitle>
-          <CardDescription>Sign in to your Debenox Coffee account</CardDescription>
+          <CardDescription>Sign in with your username or email</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <Button asChild className="w-full" size="lg">
-            <a href={`/api/auth/login?demo=1&next=${encodeURIComponent(target)}`}>
-              <Sparkles className="mr-2 h-4 w-4" /> Continue as customer
-            </a>
-          </Button>
-          <Button asChild className="w-full" size="lg" variant="outline">
-            <a href="/api/auth/login?demo=admin&next=%2Fadmin">
-              <ShieldCheck className="mr-2 h-4 w-4" /> Continue as administrator
-            </a>
-          </Button>
-          <div className="text-center text-sm text-muted-foreground">
-            Don&apos;t have an account?{" "}
-            <a href="/api/auth/register" className="text-brand-700 hover:underline">
-              Create one
-            </a>
+        <CardContent>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="identifier">Username or email</Label>
+              <Input
+                id="identifier"
+                autoComplete="username"
+                placeholder="admin"
+                {...form.register("identifier")}
+              />
+              {form.formState.errors.identifier && (
+                <p className="text-sm text-destructive">{form.formState.errors.identifier.message}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="••••••••"
+                {...form.register("password")}
+              />
+              {form.formState.errors.password && (
+                <p className="text-sm text-destructive">{form.formState.errors.password.message}</p>
+              )}
+            </div>
+
+            {error && (
+              <div className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm text-destructive">
+                {error}
+              </div>
+            )}
+
+            <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Sign in
+            </Button>
+          </form>
+
+          <div className="mt-4 text-center text-sm text-muted-foreground">
+            <Link href="/account/forgot-password" className="text-brand-700 hover:underline">
+              Forgot password?
+            </Link>
           </div>
         </CardContent>
       </Card>

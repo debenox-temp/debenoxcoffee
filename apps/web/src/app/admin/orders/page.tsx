@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { RecordPaymentButton } from "@/components/admin/record-payment-button";
 import { adminGetOrders } from "@/lib/storefront";
 import { formatUGX, formatDateTime } from "@/lib/format";
 
@@ -31,9 +32,10 @@ export default async function AdminOrdersPage() {
                 <TableHead>Order</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead>Fulfilment</TableHead>
-                <TableHead>Fulfilment status</TableHead>
+                <TableHead>Payment method</TableHead>
                 <TableHead>Payment</TableHead>
                 <TableHead className="text-right">Total</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -42,13 +44,27 @@ export default async function AdminOrdersPage() {
                   <TableCell className="font-medium">{o.name}</TableCell>
                   <TableCell>{formatDateTime(o.transaction_date)}</TableCell>
                   <TableCell>{o.fulfilment_method ?? "—"}</TableCell>
-                  <TableCell>{o.fulfilment_status ?? "—"}</TableCell>
+                  <TableCell>{o.payment_method ?? "—"}</TableCell>
                   <TableCell>
                     <Badge variant={o.payment_status === "Successful" ? "success" : "muted"}>{o.payment_status ?? "Pending"}</Badge>
                   </TableCell>
                   <TableCell className="text-right font-medium">{formatUGX(o.grand_total)}</TableCell>
+                  <TableCell>
+                    {o.payment_status !== "Successful" ? (
+                      <RecordPaymentButton orderName={o.name} />
+                    ) : (
+                      <span className="block text-right text-xs text-muted-foreground">Paid</span>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
+              {orders.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={7} className="p-6 text-center text-sm text-muted-foreground">
+                    No orders yet.
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent>

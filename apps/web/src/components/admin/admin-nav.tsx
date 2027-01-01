@@ -21,6 +21,7 @@ const links = [
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/transactions", label: "Transactions", icon: Receipt },
   { href: "/admin/payments", label: "Payment settings", icon: CreditCard },
+  { href: "/admin/users", label: "Users", icon: Users },
 ];
 
 export function AdminNav() {

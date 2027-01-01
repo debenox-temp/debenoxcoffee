@@ -10,14 +10,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireSession } from "@/lib/auth/session";
+import { requireCustomer } from "@/lib/auth/session";
 import { getMyOrders } from "@/lib/storefront";
 import { formatUGX, formatDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export default async function OrdersPage() {
-  const session = await requireSession();
+  const session = await requireCustomer();
   const orders = await getMyOrders(session.sub);
 
   return (

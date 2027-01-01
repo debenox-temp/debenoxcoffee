@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireSession } from "@/lib/auth/session";
+import { requireCustomer } from "@/lib/auth/session";
 import { getMyTransactions } from "@/lib/storefront";
 import { formatUGX, formatDateTime } from "@/lib/format";
 
@@ -29,7 +29,7 @@ function statusVariant(status: string) {
 }
 
 export default async function TransactionsPage() {
-  const session = await requireSession();
+  const session = await requireCustomer();
   const transactions = await getMyTransactions(session.sub);
 
   return (

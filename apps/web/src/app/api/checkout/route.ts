@@ -10,6 +10,7 @@ const checkoutSchema = z.object({
     .array(z.object({ item_code: z.string().min(1), qty: z.number().int().positive() }))
     .min(1, "Cart is empty"),
   fulfilment_method: z.enum(["Delivery", "Collection"]),
+  payment_method: z.enum(["Mobile Money", "Bank"]),
   contact_phone: z.string().min(3, "Phone number is required"),
   delivery_address_line: z.string().optional(),
   district: z.string().optional(),
@@ -23,6 +24,9 @@ export async function POST(req: Request) {
   const session = await getSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (session.role !== "customer") {
+    return NextResponse.json({ error: "Administrators cannot place orders" }, { status: 403 });
   }
 
   let body: unknown;

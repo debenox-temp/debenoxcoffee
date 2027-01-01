@@ -8,6 +8,8 @@ export type PaymentStatus =
 
 export type FulfilmentMethod = "Delivery" | "Collection";
 
+export type PaymentMethod = "Mobile Money" | "Bank";
+
 export interface Price {
   rate: number | null;
   currency: string;
@@ -34,7 +36,22 @@ export interface Product {
   stock?: StockInfo | null;
   stock_uom?: string;
   is_stock_item?: boolean;
+  reorder_level?: number;
   images?: string[];
+}
+
+export interface ProductInput {
+  item_code: string;
+  name: string;
+  item_group: string;
+  description?: string;
+  price_rate: number;
+  stock_qty?: number;
+  reorder_level?: number;
+  warehouse?: string;
+  stock_uom?: string;
+  is_active?: boolean;
+  is_stock_item?: boolean;
 }
 
 export interface Category {
@@ -65,10 +82,15 @@ export interface OrderSummary {
   name: string;
   transaction_date?: string;
   delivery_date?: string;
+  subtotal?: number;
+  vat_rate?: number;
+  vat_amount?: number;
+  charges?: number;
   grand_total: number;
   currency: string;
   status?: string;
   payment_status?: string;
+  payment_method?: string;
   fulfilment_method?: string;
   fulfilment_status?: string;
   creation?: string;
@@ -105,6 +127,7 @@ export interface Transaction {
 export interface Receipt {
   name: string;
   sales_order?: string;
+  customer?: string;
   amount: number;
   currency: string;
   payment_method?: string;
@@ -131,6 +154,7 @@ export interface CustomerProfile {
 export interface CheckoutInput {
   cart: { item_code: string; qty: number }[];
   fulfilment_method: FulfilmentMethod;
+  payment_method: PaymentMethod;
   contact_phone?: string;
   delivery_address_line?: string;
   district?: string;
@@ -142,11 +166,21 @@ export interface CheckoutInput {
 
 export interface CheckoutResult {
   sales_order: string;
+  subtotal: number;
+  vat_rate: number;
+  vat_amount: number;
+  charges: number;
   grand_total: number;
   currency: string;
+  payment_method: PaymentMethod;
   order_tracking_id?: string;
   redirect_url?: string;
   payment_transaction?: string;
+}
+
+export interface CheckoutConfig {
+  vat_rate: number;
+  delivery_fee: number;
 }
 
 export interface PaymentDestination {

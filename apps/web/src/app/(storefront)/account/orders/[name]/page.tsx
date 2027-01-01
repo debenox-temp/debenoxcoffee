@@ -5,14 +5,14 @@ import { AccountShell } from "@/components/account/account-shell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { requireSession } from "@/lib/auth/session";
+import { requireCustomer } from "@/lib/auth/session";
 import { getMyOrder } from "@/lib/storefront";
 import { formatUGX, formatDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ name: string }> }) {
-  const session = await requireSession();
+  const session = await requireCustomer();
   const { name } = await params;
   const order = await getMyOrder(session.sub, name);
   if (!order) notFound();
@@ -40,6 +40,21 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ na
               </div>
             ))}
             <Separator />
+            <div className="space-y-1.5 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span>{formatUGX(order.subtotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">VAT ({order.vat_rate ?? 18}%)</span>
+                <span>{formatUGX(order.vat_amount)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Charges</span>
+                <span>{order.charges ? formatUGX(order.charges) : "—"}</span>
+              </div>
+            </div>
+            <Separator />
             <div className="flex justify-between text-base font-semibold">
               <span>Total</span>
               <span>{formatUGX(order.grand_total)}</span>
@@ -66,6 +81,10 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ na
                 <Badge variant={order.payment_status === "Successful" ? "success" : "muted"}>
                   {order.payment_status ?? "Pending"}
                 </Badge>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Payment method</p>
+                <p className="font-medium">{order.payment_method ?? "—"}</p>
               </div>
               <div>
                 <p className="text-muted-foreground">Fulfilment</p>

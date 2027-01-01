@@ -2,14 +2,14 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { AccountShell } from "@/components/account/account-shell";
 import { Card, CardContent } from "@/components/ui/card";
-import { requireSession } from "@/lib/auth/session";
+import { requireCustomer } from "@/lib/auth/session";
 import { getMyOrders } from "@/lib/storefront";
 import { formatUGX, formatDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export default async function AccountOverviewPage() {
-  const session = await requireSession();
+  const session = await requireCustomer();
   const orders = await getMyOrders(session.sub);
   const successful = orders.filter((o) => o.payment_status === "Successful");
   const totalSpent = successful.reduce((sum, o) => sum + (o.grand_total ?? 0), 0);

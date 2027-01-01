@@ -48,6 +48,24 @@ CREATE TABLE IF NOT EXISTS customers (
 );
 
 -- ----------------------------------------------------------------------------
+-- Users (login accounts). Customer accounts link 1:1 to a customers row via
+-- customer_id; admin accounts have no customer record.
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS users (
+    id             TEXT PRIMARY KEY,
+    username       TEXT UNIQUE NOT NULL,
+    email          TEXT UNIQUE,
+    password_hash  TEXT NOT NULL,              -- scrypt "<salt>:<key>"
+    role           TEXT NOT NULL DEFAULT 'customer',   -- 'admin' | 'customer'
+    customer_id    TEXT REFERENCES customers(id) ON DELETE SET NULL,
+    is_active      BOOLEAN NOT NULL DEFAULT TRUE,
+    reset_token    TEXT,
+    reset_expires  TIMESTAMPTZ,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ----------------------------------------------------------------------------
 -- Orders + items
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS orders (
@@ -55,10 +73,15 @@ CREATE TABLE IF NOT EXISTS orders (
     customer                TEXT NOT NULL REFERENCES customers(id),
     transaction_date        DATE,
     delivery_date           DATE,
+    subtotal                NUMERIC(14,2) NOT NULL DEFAULT 0,
+    vat_rate                NUMERIC(6,2) NOT NULL DEFAULT 18,
+    vat_amount              NUMERIC(14,2) NOT NULL DEFAULT 0,
+    charges                 NUMERIC(14,2) NOT NULL DEFAULT 0,
     grand_total             NUMERIC(14,2) NOT NULL,
     currency                TEXT NOT NULL DEFAULT 'UGX',
     status                  TEXT NOT NULL DEFAULT 'Draft',
     payment_status          TEXT NOT NULL DEFAULT 'Pending',
+    payment_method          TEXT,
     fulfilment_method       TEXT,
     fulfilment_status       TEXT,
     contact_phone           TEXT,
@@ -127,10 +150,12 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 
 -- ----------------------------------------------------------------------------
--- Sequences for human-friendly order / transaction references
+-- Sequences for human-friendly order / transaction / customer references
 -- ----------------------------------------------------------------------------
-CREATE SEQUENCE IF NOT EXISTS order_seq START 3;
-CREATE SEQUENCE IF NOT EXISTS transaction_seq START 3;
+CREATE SEQUENCE IF NOT EXISTS order_seq START 1;
+CREATE SEQUENCE IF NOT EXISTS transaction_seq START 1;
+CREATE SEQUENCE IF NOT EXISTS customer_seq START 1;
+CREATE SEQUENCE IF NOT EXISTS receipt_seq START 1;
 
 -- ============================================================================
 -- Seed data — Debenox Coffee
@@ -145,33 +170,17 @@ INSERT INTO products (item_code, name, item_group, description, route, price_rat
    '/products/PLANTAIN', 5000, 'UGX', 'Standard Selling', 180, 0, 200, 'Stores - DC', 'Nos', TRUE, TRUE, '[]')
 ON CONFLICT (item_code) DO NOTHING;
 
-INSERT INTO customers (id, customer, customer_name, customer_group, mobile_no, email, address) VALUES
-  ('demo-customer-001', 'CUST-DEMO-001', 'Amina Namuli', 'Individual', '+256 712 345 678', 'amina@example.com',
-   '{"address_line1":"12 Kampala Road","city":"Kampala","district":"Kampala","country":"Uganda","phone":"+256 712 345 678"}'),
-  ('demo-admin-001', 'CUST-ADMIN', 'Debenox Coffee Admin', 'Individual', '+256 700 000 000', 'admin@debenoxcoffee.com', NULL)
+-- Initial administrator account. Username: admin / password: admin.
+-- Change this password immediately in production.
+INSERT INTO users (id, username, email, password_hash, role) VALUES
+  ('admin', 'admin', 'admin@debenoxcoffee.com',
+   'be25b50cb05d1b880b3c93045eef74eb:19ebb8f60e679a4df3a552bba8261d3a3d434bb5a1418f596408697e6179f9dce0d09796571f4b422d51d15a7b200c8ce0bb85d539adeaa949c4ed5d1ab19912',
+   'admin')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO orders (name, customer, transaction_date, delivery_date, grand_total, currency, status, payment_status, fulfilment_method, fulfilment_status, contact_phone, delivery_address_line, district, city_town, collection_location, created_at) VALUES
-  ('SO-00001', 'demo-customer-001', '2025-01-01', '2025-01-02', 20000, 'UGX', 'Completed', 'Successful', 'Delivery', 'Delivered', '+256 712 345 678', '12 Kampala Road', 'Kampala', 'Kampala', NULL, '2025-01-01T08:00:00Z'),
-  ('SO-00002', 'demo-customer-001', '2025-01-01', '2025-01-03', 5000, 'UGX', 'Completed', 'Successful', 'Collection', 'Collected', '+256 712 345 678', NULL, NULL, NULL, 'Debenox Coffee Kampala Store', '2025-01-01T09:30:00Z')
-ON CONFLICT (name) DO NOTHING;
-
-INSERT INTO order_items (order_name, item_code, item_name, qty, rate, amount) VALUES
-  ('SO-00001', 'GREEN-COFFEE-BEANS', 'Green Coffee Beans', 1, 15000, 15000),
-  ('SO-00001', 'PLANTAIN', 'Plantain', 1, 5000, 5000),
-  ('SO-00002', 'PLANTAIN', 'Plantain', 1, 5000, 5000);
-
-INSERT INTO transactions (name, merchant_reference, sales_order, customer, amount, currency, status, payment_method, pesapal_confirmation_code, order_tracking_id, created_at) VALUES
-  ('PT-00001', 'SO-00001', 'SO-00001', 'demo-customer-001', 20000, 'UGX', 'Successful', 'MTN Mobile Money', 'CONF-SO-00001', 'track-SO-00001', '2025-01-01T08:05:00Z'),
-  ('PT-00002', 'SO-00002', 'SO-00002', 'demo-customer-001', 5000, 'UGX', 'Successful', 'Airtel Money', 'CONF-SO-00002', 'track-SO-00002', '2025-01-01T09:35:00Z')
-ON CONFLICT (name) DO NOTHING;
-
-INSERT INTO receipts (name, sales_order, customer, amount, currency, payment_method, pesapal_reference, payment_date, pdf_file) VALUES
-  ('RCP-2025-00001', 'SO-00001', 'demo-customer-001', 20000, 'UGX', 'MTN Mobile Money', 'CONF-SO-00001', '2025-01-01T08:06:00Z', NULL),
-  ('RCP-2025-00002', 'SO-00002', 'demo-customer-001', 5000, 'UGX', 'Airtel Money', 'CONF-SO-00002', '2025-01-01T09:36:00Z', NULL)
-ON CONFLICT (name) DO NOTHING;
-
 INSERT INTO settings (key, value) VALUES
-  ('payment_destination', '{"bank_name":"Stanbic Bank Uganda","bank_account_holder":"Debenox Coffee Ltd","bank_account_number":"9030001234567","mobile_money_provider":"MTN Mobile Money","mobile_money_account_name":"Debenox Coffee","mobile_money_phone":"+256 700 000 000","payment_destination_notes":"Manual payment details are provided for reference. Online payments are settled via Pesapal."}'::jsonb),
-  ('pesapal_mode', '"Sandbox"'::jsonb)
+  ('payment_destination', '{"bank_name":"Stanbic Bank Uganda","bank_account_holder":"Debenox Coffee Ltd","bank_account_number":"9030001234567","mobile_money_provider":"MTN Mobile Money","mobile_money_account_name":"Debenox Coffee","mobile_money_phone":"+256 700 000 000","payment_destination_notes":"Manual payment details are provided for reference."}'::jsonb),
+  ('pesapal_mode', '"Sandbox"'::jsonb),
+  ('vat_rate', '18'::jsonb),
+  ('delivery_fee', '5000'::jsonb)
 ON CONFLICT (key) DO NOTHING;
