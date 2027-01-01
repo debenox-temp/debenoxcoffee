@@ -18,7 +18,7 @@ export default async function AdminCustomersPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Customers</h1>
-        <p className="text-sm text-muted-foreground">Customer records mapped from Keycloak identities</p>
+        <p className="text-sm text-muted-foreground">Customer records mapped from authenticated identities</p>
       </div>
 
       <Card>

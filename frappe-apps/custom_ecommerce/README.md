@@ -1,7 +1,7 @@
 # custom_ecommerce
 
 A Frappe application that extends ERPNext with a customer-facing e-commerce API,
-Pesapal API 3.0 payment integration, Keycloak identity mapping, payment receipts,
+Pesapal API 3.0 payment integration, customer identity mapping, payment receipts,
 fulfilment extensions and audit logging.
 
 ERPNext remains the single source of truth for all business data. This app adds
@@ -19,7 +19,7 @@ only what ERPNext does not provide natively.
 | `custom_ecommerce/email.py` | Order/payment/fulfilment notifications |
 | `custom_ecommerce/stock.py` | Availability, reservation, low-stock alerts |
 | `custom_ecommerce/fulfilment.py` | Delivery/collection status + doc events |
-| `custom_ecommerce/identity.py` | Keycloak `sub` → ERPNext `Customer` mapping |
+| `custom_ecommerce/identity.py` | Identity `subject` → ERPNext `Customer` mapping |
 
 ## DocTypes
 
@@ -31,7 +31,7 @@ only what ERPNext does not provide natively.
 
 ## Custom fields (fixtures)
 
-- `Customer.keycloak_subject`
+- `Customer.identity_subject`
 - `Sales Order`: `ecommerce_order`, `payment_status`, `fulfilment_method`,
   `fulfilment_status`, delivery/collection contact fields.
 

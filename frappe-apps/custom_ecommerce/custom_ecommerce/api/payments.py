@@ -17,10 +17,10 @@ PAYMENT_TRANSACTION_DOCTYPE = "Payment Transaction"
 
 
 @frappe.whitelist(allow_guest=False)
-def get_my_transactions(keycloak_sub: str | None = None) -> dict:
+def get_my_transactions(subject: str | None = None) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
     start, page_length = get_page_args()
 
     txs = frappe.get_all(
@@ -38,19 +38,19 @@ def get_my_transactions(keycloak_sub: str | None = None) -> dict:
 
 
 @frappe.whitelist(allow_guest=False)
-def get_my_receipts(keycloak_sub: str | None = None) -> dict:
+def get_my_receipts(subject: str | None = None) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
     data = receipts.get_receipts_for_customer(customer.name)
     return {"data": data}
 
 
 @frappe.whitelist(allow_guest=False)
-def get_my_receipt(keycloak_sub: str | None = None, receipt_name: str | None = None) -> dict:
+def get_my_receipt(subject: str | None = None, receipt_name: str | None = None) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
     receipt_name = receipt_name or frappe.form_dict.get("receipt_name")
 
     if not frappe.db.exists("Payment Receipt", receipt_name):

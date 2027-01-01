@@ -2,9 +2,9 @@
  {
   "doctype": "Custom Field",
   "dt": "Customer",
-  "fieldname": "keycloak_subject",
+  "fieldname": "identity_subject",
   "fieldtype": "Data",
-  "label": "Keycloak Subject",
+  "label": "Identity Subject",
   "insert_after": "customer_group",
   "unique": 1,
   "hidden": 1,

@@ -11,8 +11,8 @@ Authorization: token <api_key>:<api_secret>
 ```
 
 The Next.js server keeps the ERPNext integration credentials server-side and
-maps the authenticated Keycloak user to their ERPNext `Customer` record before
-calling any customer-scoped method. Customers never receive unrestricted ERPNext
+maps the authenticated user to their ERPNext `Customer` record before calling
+any customer-scoped method. Customers never receive unrestricted ERPNext
 resource access.
 
 ## Authentication & authorization model
@@ -24,8 +24,8 @@ resource access.
 | Administrator    | ERPNext token for an account with the `Ecommerce API` role | `admin_*` methods assert the role before returning data |
 
 > **Identity mapping.** The Next.js server never trusts a browser-supplied
-> customer id. It verifies the session (Keycloak or demo), reads the Keycloak
-> `sub`, resolves the ERPNext `Customer Identity` record, and passes the
+> customer id. It verifies the session (demo or live), reads the identity
+> `subject`, resolves the ERPNext `Customer Identity` record, and passes the
 > resulting `customer` name to the API. Customer scoping is therefore enforced
 > by the server, not by a user-controllable parameter.
 
@@ -81,9 +81,9 @@ Customer-facing bank / mobile-money details (for reference payments).
 
 ### `get_or_create_customer`
 Create/return the ERPNext `Customer` and `Customer Identity` for a verified
-Keycloak subject. Called by the Next.js server during login/first request.
+identity subject. Called by the Next.js server during login/first request.
 
-**Request:** `{ "keycloak_sub": string, "email": string, "customer_name": string, "mobile_no": string? }`
+**Request:** `{ "subject": string, "email": string, "customer_name": string, "mobile_no": string? }`
 **Response:** `{ "customer": string, "created": bool }`
 
 ### `get_my_profile`

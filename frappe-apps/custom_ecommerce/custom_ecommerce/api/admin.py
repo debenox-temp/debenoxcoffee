@@ -1,7 +1,7 @@
 """Administrator dashboard endpoints.
 
 All methods require the ERPNext ``System Manager`` role on the calling
-integration account. The Next.js server additionally verifies the Keycloak
+integration account. The Next.js server additionally verifies the caller's
 ``administrator`` role before forwarding these calls.
 """
 from __future__ import annotations
@@ -96,7 +96,7 @@ def admin_get_customers() -> dict:
         "Customer",
         filters=filters,
         fields=["name", "customer_name", "customer_group", "territory", "mobile_no",
-                "creation", "keycloak_subject"],
+                "creation", "identity_subject"],
         order_by="creation desc",
         start=start,
         limit_page_length=page_length,
@@ -141,7 +141,7 @@ def admin_get_customer(customer: str | None = None) -> dict:
         "territory": doc.territory,
         "mobile_no": doc.mobile_no,
         "email": _customer_email(customer),
-        "keycloak_subject": doc.get("keycloak_subject"),
+        "identity_subject": doc.get("identity_subject"),
         "creation": doc.creation,
         "orders": orders,
         "transactions": transactions,

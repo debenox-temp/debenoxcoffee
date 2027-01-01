@@ -48,15 +48,6 @@ services:
     restart: always
     logging: *prod-logging
 
-  keycloak:
-    restart: always
-    logging: *prod-logging
-    command: start --hostname auth.yourdomain.com --proxy edge
-
-  keycloak-db:
-    restart: always
-    logging: *prod-logging
-
   storefront:
     restart: always
     logging: *prod-logging

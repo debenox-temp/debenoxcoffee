@@ -25,13 +25,13 @@ from custom_ecommerce.utils import (
 
 
 @frappe.whitelist(allow_guest=False)
-def checkout(keycloak_sub: str | None = None, cart: str | list | None = None,
+def checkout(subject: str | None = None, cart: str | list | None = None,
              fulfilment_method: str | None = None, **kwargs) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=30)
 
     settings = get_ecommerce_settings()
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
 
     items = _parse_cart(cart or frappe.form_dict.get("cart"))
     if not items:
@@ -168,10 +168,10 @@ def _clean(value, max_len: int = 255) -> str | None:
 
 
 @frappe.whitelist(allow_guest=False)
-def get_my_orders(keycloak_sub: str | None = None) -> dict:
+def get_my_orders(subject: str | None = None) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
     start, page_length = get_page_args()
 
     orders = frappe.get_all(
@@ -190,10 +190,10 @@ def get_my_orders(keycloak_sub: str | None = None) -> dict:
 
 
 @frappe.whitelist(allow_guest=False)
-def get_my_order(keycloak_sub: str | None = None, order_name: str | None = None) -> dict:
+def get_my_order(subject: str | None = None, order_name: str | None = None) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
     order_name = order_name or frappe.form_dict.get("order_name")
 
     if not frappe.db.exists("Sales Order", order_name):
@@ -238,10 +238,10 @@ def get_my_order(keycloak_sub: str | None = None, order_name: str | None = None)
 
 
 @frappe.whitelist(allow_guest=False)
-def get_payment_status(keycloak_sub: str | None = None, order_name: str | None = None) -> dict:
+def get_payment_status(subject: str | None = None, order_name: str | None = None) -> dict:
     require_integration()
     rate_limit(request_identifier(), limit=60)
-    customer = identity.resolve_customer(keycloak_sub or frappe.form_dict.get("keycloak_sub"))
+    customer = identity.resolve_customer(subject or frappe.form_dict.get("subject"))
     order_name = order_name or frappe.form_dict.get("order_name")
 
     if not frappe.db.exists("Sales Order", order_name):

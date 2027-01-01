@@ -1,13 +1,12 @@
 # ============================================================================
-# Debenox Coffee — single-node stack
+# Debenox Coffee — single-node stack (ERPNext + storefront)
 # Follows the official frappe_docker architecture. The Frappe/ERPNext image is
 # built from infrastructure/docker (see apps.json + Dockerfile there).
 #
 #   shop.yourdomain.com  -> storefront (Next.js)
 #   erp.yourdomain.com   -> frontend  (Frappe nginx) -> backend
-#   auth.yourdomain.com  -> keycloak
 #
-# MariaDB and Redis stay on an internal network and are never published.
+# MariaDB and Redis are private: they are not published to the host.
 # ============================================================================
 
 name: debenox
@@ -124,7 +123,7 @@ services:
       - backend
 
   # ---------------------------------------------------------------------------
-  # Databases / caches (internal network only)
+  # Databases / caches (private — not published to the host)
   # ---------------------------------------------------------------------------
   mariadb:
     image: mariadb:10.6
@@ -139,8 +138,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - internal
 
   redis-cache:
     image: redis:6.2-alpine
@@ -153,8 +150,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - internal
 
   redis-queue:
     image: redis:6.2-alpine
@@ -167,43 +162,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - internal
-
-  # ---------------------------------------------------------------------------
-  # Keycloak + its database
-  # ---------------------------------------------------------------------------
-  keycloak-db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: keycloak
-      POSTGRES_USER: keycloak
-      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
-    volumes:
-      - keycloak-db-data:/var/lib/postgresql/data
-    networks:
-      - internal
-
-  keycloak:
-    image: quay.io/keycloak/keycloak:25.0
-    restart: unless-stopped
-    command: start --hostname auth.yourdomain.com --proxy edge
-    environment:
-      KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
-      KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
-    ports:
-      - "8081:8080"
-    volumes:
-      - ./infrastructure/keycloak:/opt/keycloak/data/import
-    depends_on:
-      - keycloak-db
-    networks:
-      - internal
 
   # ---------------------------------------------------------------------------
   # Next.js storefront
@@ -221,15 +179,10 @@ services:
       ERPNEXT_URL: ${ERPNEXT_URL}
       ERPNEXT_API_KEY: ${ERPNEXT_API_KEY}
       ERPNEXT_API_SECRET: ${ERPNEXT_API_SECRET}
-      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER}
-      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
-      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID}
-      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
     ports:
       - "3000:3000"
     depends_on:
       - backend
-      - keycloak
 
 volumes:
   sites:
@@ -237,9 +190,3 @@ volumes:
   mariadb-data:
   redis-cache-data:
   redis-queue-data:
-  keycloak-db-data:
-
-networks:
-  internal:
-    internal: true
-  default:
