@@ -1,0 +1,107 @@
+[
+ {
+  "doctype": "Custom Field",
+  "dt": "Customer",
+  "fieldname": "keycloak_subject",
+  "fieldtype": "Data",
+  "label": "Keycloak Subject",
+  "insert_after": "customer_group",
+  "unique": 1,
+  "hidden": 1,
+  "no_copy": 1,
+  "length": 200
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "ecommerce_order",
+  "fieldtype": "Check",
+  "label": "Ecommerce Order",
+  "insert_after": "order_type"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "payment_status",
+  "fieldtype": "Select",
+  "label": "Payment Status",
+  "insert_after": "delivery_date",
+  "options": "Pending\nProcessing\nSuccessful\nFailed\nCancelled\nExpired",
+  "default": "Pending"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "fulfilment_method",
+  "fieldtype": "Select",
+  "label": "Fulfilment Method",
+  "insert_after": "payment_status",
+  "options": "Delivery\nCollection",
+  "default": "Delivery"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "fulfilment_status",
+  "fieldtype": "Select",
+  "label": "Fulfilment Status",
+  "insert_after": "fulfilment_method",
+  "options": "Awaiting Payment\nPayment Confirmed\nProcessing\nReady for Dispatch\nDispatched\nDelivered\nPreparing Order\nReady for Collection\nCollected"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "contact_phone",
+  "fieldtype": "Data",
+  "label": "Contact Phone",
+  "insert_after": "fulfilment_status"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "delivery_address_line",
+  "fieldtype": "Data",
+  "label": "Delivery Address",
+  "insert_after": "contact_phone"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "district",
+  "fieldtype": "Data",
+  "label": "District",
+  "insert_after": "delivery_address_line"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "city_town",
+  "fieldtype": "Data",
+  "label": "City / Town",
+  "insert_after": "district"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "delivery_instructions",
+  "fieldtype": "Small Text",
+  "label": "Delivery Instructions",
+  "insert_after": "city_town"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "collection_location",
+  "fieldtype": "Data",
+  "label": "Collection Location",
+  "insert_after": "delivery_instructions"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Sales Order",
+  "fieldname": "collection_instructions",
+  "fieldtype": "Small Text",
+  "label": "Collection Instructions",
+  "insert_after": "collection_location"
+ }
+]

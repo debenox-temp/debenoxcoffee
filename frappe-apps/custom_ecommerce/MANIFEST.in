@@ -1,0 +1,4 @@
+include LICENSE
+include README.md
+recursive-include custom_ecommerce *.json *.md *.py
+recursive-include custom_ecommerce/public *

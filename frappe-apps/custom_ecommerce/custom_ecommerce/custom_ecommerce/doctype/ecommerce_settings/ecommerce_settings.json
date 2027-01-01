@@ -1,0 +1,251 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2025-01-01 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "general_section",
+  "enabled",
+  "storefront_url",
+  "currency",
+  "default_company",
+  "default_price_list",
+  "default_warehouse",
+  "mode_of_payment",
+  "integration_user",
+  "pesapal_section",
+  "pesapal_mode",
+  "pesapal_consumer_key",
+  "pesapal_consumer_secret",
+  "pesapal_callback_url",
+  "pesapal_cancellation_url",
+  "pesapal_ipn_url",
+  "pesapal_ipn_id",
+  "payment_destination_section",
+  "payment_destination_notes",
+  "bank_name",
+  "bank_account_holder",
+  "bank_account_number",
+  "mobile_money_provider",
+  "mobile_money_account_name",
+  "mobile_money_phone",
+  "receipt_section",
+  "receipt_logo",
+  "receipt_company_name",
+  "receipt_footer",
+  "email_section",
+  "email_sender",
+  "low_stock_recipients",
+  "stale_order_minutes"
+ ],
+ "fields": [
+  {
+   "fieldname": "general_section",
+   "fieldtype": "Section Break",
+   "label": "General"
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1"
+  },
+  {
+   "fieldname": "storefront_url",
+   "fieldtype": "Data",
+   "label": "Storefront URL"
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "default": "UGX"
+  },
+  {
+   "fieldname": "default_company",
+   "fieldtype": "Link",
+   "label": "Default Company",
+   "options": "Company"
+  },
+  {
+   "fieldname": "default_price_list",
+   "fieldtype": "Link",
+   "label": "Default Price List",
+   "options": "Price List"
+  },
+  {
+   "fieldname": "default_warehouse",
+   "fieldtype": "Link",
+   "label": "Default Warehouse",
+   "options": "Warehouse"
+  },
+  {
+   "fieldname": "mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Mode of Payment",
+   "options": "Mode of Payment"
+  },
+  {
+   "fieldname": "integration_user",
+   "fieldtype": "Link",
+   "label": "Integration User",
+   "options": "User"
+  },
+  {
+   "fieldname": "pesapal_section",
+   "fieldtype": "Section Break",
+   "label": "Pesapal"
+  },
+  {
+   "fieldname": "pesapal_mode",
+   "fieldtype": "Select",
+   "label": "Pesapal Mode",
+   "options": "Sandbox\nLive",
+   "default": "Sandbox"
+  },
+  {
+   "fieldname": "pesapal_consumer_key",
+   "fieldtype": "Password",
+   "label": "Consumer Key"
+  },
+  {
+   "fieldname": "pesapal_consumer_secret",
+   "fieldtype": "Password",
+   "label": "Consumer Secret"
+  },
+  {
+   "fieldname": "pesapal_callback_url",
+   "fieldtype": "Data",
+   "label": "Callback URL"
+  },
+  {
+   "fieldname": "pesapal_cancellation_url",
+   "fieldtype": "Data",
+   "label": "Cancellation URL"
+  },
+  {
+   "fieldname": "pesapal_ipn_url",
+   "fieldtype": "Data",
+   "label": "IPN URL",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pesapal_ipn_id",
+   "fieldtype": "Data",
+   "label": "IPN ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_destination_section",
+   "fieldtype": "Section Break",
+   "label": "Customer-Facing Payment Destination"
+  },
+  {
+   "fieldname": "payment_destination_notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "bank_name",
+   "fieldtype": "Data",
+   "label": "Bank Name"
+  },
+  {
+   "fieldname": "bank_account_holder",
+   "fieldtype": "Data",
+   "label": "Account Holder Name"
+  },
+  {
+   "fieldname": "bank_account_number",
+   "fieldtype": "Data",
+   "label": "Account Number"
+  },
+  {
+   "fieldname": "mobile_money_provider",
+   "fieldtype": "Select",
+   "label": "Mobile Money Provider",
+   "options": "MTN Mobile Money\nAirtel Money"
+  },
+  {
+   "fieldname": "mobile_money_account_name",
+   "fieldtype": "Data",
+   "label": "Registered Account Name"
+  },
+  {
+   "fieldname": "mobile_money_phone",
+   "fieldtype": "Data",
+   "label": "Phone Number"
+  },
+  {
+   "fieldname": "receipt_section",
+   "fieldtype": "Section Break",
+   "label": "Receipt"
+  },
+  {
+   "fieldname": "receipt_logo",
+   "fieldtype": "Attach Image",
+   "label": "Receipt Logo"
+  },
+  {
+   "fieldname": "receipt_company_name",
+   "fieldtype": "Data",
+   "label": "Company Name on Receipt"
+  },
+  {
+   "fieldname": "receipt_footer",
+   "fieldtype": "Small Text",
+   "label": "Receipt Footer"
+  },
+  {
+   "fieldname": "email_section",
+   "fieldtype": "Section Break",
+   "label": "Email"
+  },
+  {
+   "fieldname": "email_sender",
+   "fieldtype": "Data",
+   "label": "Sender Email",
+   "options": "Email"
+  },
+  {
+   "fieldname": "low_stock_recipients",
+   "fieldtype": "Small Text",
+   "label": "Low Stock Recipients"
+  },
+  {
+   "fieldname": "stale_order_minutes",
+   "fieldtype": "Int",
+   "label": "Stale Order (minutes)",
+   "default": "60"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2025-01-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Custom Ecommerce",
+ "name": "Ecommerce Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "read": 1,
+   "role": "Ecommerce API",
+   "write": 0
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
