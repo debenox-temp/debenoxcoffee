@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     template: "%s · Debenox Coffee",
   },
   description:
-    "Debenox Coffee — premium Ugandan coffee and produce, delivered. Powered by ERPNext.",
+    "Debenox Coffee — premium Ugandan coffee and produce, delivered.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

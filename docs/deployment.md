@@ -1,126 +1,64 @@
-# Deployment Guide
+# Deployment
 
-## Domains (production)
+The storefront and its PostgreSQL database run in Docker, orchestrated with
+Docker Compose. The database is private to the internal network.
 
-| Service    | Domain              | Public |
-|------------|---------------------|--------|
-| Storefront | `shop.yourdomain.com` | Yes  |
-| ERPNext    | `erp.yourdomain.com`  | Yes (admin) |
-| MariaDB/Redis | internal only | No  |
+## Services
 
-All services run behind HTTPS via a reverse proxy (Dokploy/Traefik or Nginx).
-Never use `localhost` as a production hostname.
+| Service | Image | Notes |
+| --- | --- | --- |
+| `postgres` | `postgres:16-alpine` | private; schema + seed from `db/init.sql` |
+| `storefront` | built from `apps/web/Dockerfile` | Next.js, published on `:3000` |
 
-## Architecture
-
-```
-Browser ──► shop.yourdomain.com (Next.js) ──► erp.yourdomain.com (ERPNext + custom_ecommerce)
-                                                                   ▲
-                       Pesapal IPN ──► erp.yourdomain.com/api/method/custom_ecommerce.api.ipn
-```
-
-## Prerequisites
-
-- Docker + Docker Compose
-- A GitHub repo for this code
-- Dokploy instance (or any Docker host)
-- DNS records for the domains
-- Pesapal merchant credentials (sandbox first)
-- Gmail/Google Workspace with an App Password or OAuth
-
-## 1. ERPNext via official frappe_docker
-
-This project follows the official [frappe_docker](https://github.com/frappe/frappe_docker)
-architecture — it does **not** build an unsupported standalone ERPNext image.
-
-1. Set `DB_ROOT_PASSWORD`, `ADMIN_PASSWORD` and `SITE_NAME` in `.env`, then start
-   the stack. The `create-site` service provisions the ERPNext site automatically:
-   ```bash
-   docker compose up -d
-   ```
-2. Install the `custom_ecommerce` app (publish it to a Git URL first, or build
-   the custom image in `infrastructure/docker` and override the Frappe service
-   images), then seed the Debenox Coffee catalogue:
-   ```bash
-   docker compose exec backend bench get-app <custom_ecommerce-repo-url>
-   docker compose exec backend bench --site "$SITE_NAME" install-app custom_ecommerce
-   docker compose exec backend bench --site "$SITE_NAME" execute custom_ecommerce.seed.seed_debenox_data
-   ```
-3. Create the least-privilege integration user and grant it the
-   `Ecommerce API` role (see `docs/security.md`), then generate an API key/secret.
-
-## 2. Pesapal
-
-1. Register at [developer.pesapal.com](https://developer.pesapal.com).
-2. Sandbox first: set `PESAPAL_ENV=Sandbox`.
-3. Create an IPN URL pointing at
-   `https://erp.yourdomain.com/api/method/custom_ecommerce.api.ipn`.
-4. Provide `PESAPAL_CONSUMER_KEY`, `PESAPAL_CONSUMER_SECRET`, `PESAPAL_IPN_ID`
-   in the ERPNext backend environment (read by the custom app).
-5. Test the full sandbox flow before switching to `PESAPAL_ENV=Live`.
-
-## 3. Gmail
-
-1. Use an App Password (Google Workspace) or OAuth.
-2. Set the `SMTP_*` variables (see `.env.example`).
-3. If `sales@domainname.com` is a Google Group, authorize a mailbox to send-as
-   the group and use that mailbox's credentials.
-
-## 4. Storefront (Next.js)
+## Build & run
 
 ```bash
-cd apps/web
-npm install
-npm run build
-npm run start           # or: node .next/standalone/server.js
+cp .env.example .env    # set POSTGRES_PASSWORD and SESSION_SECRET
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-For a quick demo without any backend:
-```bash
-DEMO_MODE=true npm run build && DEMO_MODE=true npm run start
-```
-
-## 5. Dokploy (GitHub → deploy)
-
-1. In Dokploy, create an **Application** for each service (ERPNext stack and
-   storefront) or a single **Compose** project using `docker-compose.prod.yml`.
-2. Connect the GitHub repository and point Dokploy at the repo + branch.
-3. Set the build context and Dockerfile (`apps/web/Dockerfile` for the
-   storefront; `infrastructure/docker/Dockerfile` for the Frappe image).
-4. Add all secrets from `.env` into Dokploy's secret store (never in git).
-5. Configure the domains and enable HTTPS/TLS.
-6. Deploy and run the one-time setup commands (site creation, app install,
-   seed) via the Dokploy terminal.
-
-## 6. Database migrations
+The PostgreSQL volume (`postgres-data`) persists data across restarts. The
+schema is applied automatically only when the volume is first created; to
+re-apply manually:
 
 ```bash
-# After updating the custom app:
-docker compose exec backend bench --site erp.yourdomain.com migrate
-# In the storefront, nothing to migrate (stateless).
+docker compose exec -T postgres psql -U debenox -d debenox -f - < db/init.sql
 ```
 
-## 7. Backup & recovery
+## Domain structure (behind your reverse proxy)
 
-**Backup (nightly):**
+| Hostname | Target |
+| --- | --- |
+| `shop.yourdomain.com` | storefront:3000 |
+
+`postgres` is not published to the host and must stay private.
+
+## HTTPS
+
+Terminate TLS at your reverse proxy (Dokploy/Caddy/Traefik/nginx) and forward
+to the storefront on port 3000. The storefront sets `secure` cookies in
+production (`NODE_ENV=production`), so HTTPS is required.
+
+## Dokploy (GitHub → deploy)
+
+1. In Dokploy, create a **Compose** application pointing at this repository.
+2. Set the environment variables from `.env.example`
+   (`POSTGRES_PASSWORD`, `SESSION_SECRET`, `APP_URL`).
+3. Deploy. Dokploy builds the `storefront` image and starts PostgreSQL.
+4. Add a domain (`shop.yourdomain.com`) and enable HTTPS.
+
+## Backups
+
+Back up the database with `pg_dump`:
+
 ```bash
-docker compose exec backend bench --site erp.yourdomain.com backup --with-files
+docker compose exec -T postgres pg_dump -U debenox -d debenox > backup.sql
 ```
-Backups land under `sites/erp.yourdomain.com/private/backups`. Copy them off
-the host and/or mount the volume to object storage.
 
-**Recovery:**
+Restore:
+
 ```bash
-docker compose exec backend bench --site erp.yourdomain.com restore \
-  /path/to/backup.sql.gz
+docker compose exec -T postgres psql -U debenox -d debenox < backup.sql
 ```
-After restore, verify the customer identity mapping (`identity_subject` →
-`Customer Identity`) is intact.
 
-## External setup requiring real credentials
-
-- Pesapal merchant account + IPN registration (sandbox, then live approval).
-- Google Workspace/Gmail App Password.
-- DNS + TLS certificates for the domains.
-- Dokploy (or equivalent Docker host) access.
-- A real `sales@domainname.com` mailbox.
+Schedule `pg_dump` regularly and store the output off-server.

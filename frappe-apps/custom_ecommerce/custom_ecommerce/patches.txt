@@ -1,2 +1,0 @@
-[pre_model_sync]
-# custom_ecommerce.patches.some_patch

@@ -1,13 +1,10 @@
 # ============================================================================
 # Production overrides — use together with docker-compose.yml:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-#
-# The storefront (apps/web) is deployed as a separate Dokploy application, so
-# it is intentionally absent from this ERPNext-only Compose project.
 # ============================================================================
 
 services:
-  backend:
+  postgres:
     restart: always
     logging: &prod-logging
       driver: json-file
@@ -15,34 +12,12 @@ services:
         max-size: "20m"
         max-file: "5"
 
-  frontend:
+  storefront:
     restart: always
     logging: *prod-logging
-
-  websocket:
-    restart: always
-    logging: *prod-logging
-
-  worker-short:
-    restart: always
-    logging: *prod-logging
-
-  worker-long:
-    restart: always
-    logging: *prod-logging
-
-  scheduler:
-    restart: always
-    logging: *prod-logging
-
-  mariadb:
-    restart: always
-    logging: *prod-logging
-
-  redis-cache:
-    restart: always
-    logging: *prod-logging
-
-  redis-queue:
-    restart: always
-    logging: *prod-logging
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/', r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

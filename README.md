@@ -1,151 +1,88 @@
-# Debenox Coffee — ERPNext-powered e-commerce platform
+# Debenox Coffee — Storefront
 
-A production-oriented, single-vendor e-commerce platform for **Debenox Coffee**:
+A single-vendor e-commerce storefront for **Debenox Coffee**, built with
+**Next.js** (App Router, TypeScript, Tailwind CSS, shadcn/ui) and backed by
+**PostgreSQL**.
 
-| Product              | Price      | Unit    |
-|----------------------|------------|---------|
-| Green Coffee Beans   | UGX 15,000 | per kg  |
-| Plantain             | UGX 5,000  | per bunch |
+## Products
 
-- **ERPNext + Frappe** is the single source of truth for products, prices,
-  stock, customers, orders, accounting, payments and receipts.
-- **Next.js (App Router + TypeScript + Tailwind + shadcn/ui)** is the
-  customer-facing storefront, customer dashboard and administrator dashboard.
-- **Authentication** uses signed HTTP-only session cookies. Demo mode provides
-  a simulated customer/administrator login; live deployments authenticate via
-  an ERPNext integration account with role-based authorization.
-- **Pesapal API 3.0** processes Mobile Money and bank payments (UGX), with
-  IPN-based verification, idempotency and receipt generation.
-- **Gmail/Google Workspace** sends transactional and receipt emails.
+| Product | Price | Unit |
+| --- | --- | --- |
+| Green Coffee Beans | UGX 15,000 | kg |
+| Plantain | UGX 5,000 | bunch |
 
-> **No NestJS, Prisma or PostgreSQL is used.** ERPNext/MariaDB replaces the
-> backend entirely.
+## Architecture
 
----
+- **Next.js** — customer storefront, customer dashboard and admin dashboard.
+- **PostgreSQL** — the single source of truth for products, customers, orders,
+  order items, transactions, receipts and settings.
 
-## Repository structure
+All business data lives in PostgreSQL. There is no separate business backend;
+the Next.js server reads and writes the database directly through a dedicated
+server-side data layer (`apps/web/src/lib/storefront.ts`), which is never
+imported from client components.
 
 ```
-ecommerce-platform/
-├── apps/
-│   └── web/                      # Next.js storefront + dashboards (Dockerfile)
-├── frappe-apps/
-│   └── custom_ecommerce/         # Custom Frappe app (API, Pesapal, receipts, …)
-├── infrastructure/
-│   ├── docker/                   # Frappe image (Dockerfile, apps.json)
-│   └── deployment/               # Deployment notes
-├── docs/
-│   ├── architecture.md
-│   ├── api-documentation.md
-│   ├── deployment.md
-│   └── security.md
-├── docker-compose.yml
-├── docker-compose.prod.yml
-├── .env.example
-└── README.md
+Browser ──► Next.js (server components / route handlers) ──► PostgreSQL
 ```
 
----
+## Project layout
 
-## Quick start (demo mode — no backend required)
-
-Runs the storefront with seeded Debenox Coffee data and a simulated login, so
-you can preview the full site without ERPNext or Pesapal.
-
-```bash
-cd apps/web
-npm install
-DEMO_MODE=true npm run build
-DEMO_MODE=true npm run start        # http://localhost:3000
+```
+apps/web/          Next.js storefront + dashboards
+  src/lib/db.ts           PostgreSQL client (pg)
+  src/lib/storefront.ts   server-side data access layer
+  src/lib/types.ts        shared domain types
+db/init.sql        PostgreSQL schema + seed (auto-applied on first boot)
+docs/              architecture, deployment, security, data-layer docs
+docker-compose.yml / docker-compose.prod.yml
 ```
 
-Click **Continue with demo account** on the sign-in page to explore the
-customer dashboard. Products, prices (UGX 15,000 / 5,000) and checkout totals
-are all computed from the seeded catalogue.
+## Local development
 
-## Full stack (local)
-
-1. Copy `.env.example` to `.env` and fill in values.
-2. Build and start:
+1. Start PostgreSQL:
    ```bash
-   docker compose up -d --build
+   docker compose up -d postgres
    ```
-3. One-time setup (see `docs/deployment.md`):
-   - `bench new-site`, `install-app erpnext`, `install-app custom_ecommerce`
-   - seed Debenox data: `bench --site <site> execute custom_ecommerce.seed.seed_debenox_data`
-4. Configure the storefront env (`ERPNEXT_URL`, `ERPNEXT_API_KEY/SECRET`) and
-   set `DEMO_MODE=false`.
+   The schema and Debenox Coffee seed data are applied automatically from
+   `db/init.sql` on first boot.
 
----
+2. Install dependencies and run the storefront:
+   ```bash
+   cd apps/web
+   npm install
+   cp .env.example .env.local      # adjust DATABASE_URL if needed
+   npm run dev
+   ```
 
-## Architecture (summary)
+3. Open http://localhost:3000.
 
-See `docs/architecture.md` for the full design.
-
-```
-Browser ─► shop.yourdomain.com (Next.js)
-             └─ server-side ─► erp.yourdomain.com (ERPNext + custom_ecommerce)
-                                   ├─ MariaDB (products/stock/orders/accounting)
-                                   ├─ Redis (cache + queue)
-                                   └─ Pesapal IPN / status API
-```
-
-- **Reused ERPNext features:** Item, Item Group, Item Price, Price Lists,
-  Website Item, Customer, Contact, Address, Sales Order, Sales Invoice,
-  Payment Entry, Payment Request, Warehouse, Bin, Stock Ledger Entry, stock
-  reservation, Delivery Note, Email Account, Notification.
-- **Custom Frappe app (`custom_ecommerce`)** adds only what ERPNext lacks:
-     purpose-built storefront API, identity → Customer mapping, Pesapal
-  integration, payment transactions, receipts, fulfilment extensions, payment
-  destination settings and audit logging.
-- **No duplicate databases.** Next.js holds no product/inventory/customer/
-  accounting state; it always calls ERPNext server-side.
-
-## Key directories
-
-- `apps/web/src/lib/erpnext/client.ts` — server-side ERPNext REST client.
-- `apps/web/src/lib/storefront.ts` — storefront/admin use-cases (demo + live).
-- `apps/web/src/lib/auth/` — session handling.
-- `frappe-apps/custom_ecommerce/custom_ecommerce/api/` — whitelisted API methods.
-- `frappe-apps/custom_ecommerce/custom_ecommerce/pesapal.py` — Pesapal client.
-- `frappe-apps/custom_ecommerce/custom_ecommerce/receipts.py` — PDF receipts.
-- `frappe-apps/custom_ecommerce/custom_ecommerce/seed.py` — Debenox seed data.
-
-## Documentation
-
-| File | Contents |
-|------|----------|
-| `docs/architecture.md` | Reused vs custom functionality, integration, data flow |
-| `docs/api-documentation.md` | Every endpoint, auth, request/response formats |
-| `docs/deployment.md` | ERPNext install, Pesapal, Gmail, Dokploy, backup |
-| `docs/security.md` | Threat model, least privilege, payment/payment security |
-
-## Testing
+## Docker
 
 ```bash
-# Custom Frappe app unit tests (Pesapal signing, idempotency, status mapping)
-cd frappe-apps/custom_ecommerce
-python -m pytest tests/
-
-# Storefront
-cd apps/web
-npm run build          # type-checks + production build
+docker compose up -d --build
 ```
+
+This builds the Next.js storefront and starts it together with PostgreSQL.
 
 ## Environment variables
 
-See `.env.example` (root) and `apps/web/.env.example`. Secrets are never
-committed; `.env*` is gitignored.
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string (server-side only) |
+| `APP_URL` | Public origin of the storefront |
+| `SESSION_SECRET` | Session signing secret (HS256) |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Database credentials (compose) |
 
-## Remaining external setup
+See `.env.example` and `apps/web/.env.example`.
 
-These require real credentials / approval and are **not** testable in this
-repository:
+## Documentation
 
-- Pesapal merchant account (sandbox, then live) and IPN registration.
-- Gmail/Google Workspace App Password or OAuth for `sales@domainname.com`.
-- DNS + TLS certificates for the domains.
-- Dokploy (or equivalent Docker host).
+- [Architecture](docs/architecture.md)
+- [Deployment](docs/deployment.md)
+- [Security](docs/security.md)
+- [Data layer](docs/api-documentation.md)
 
-The platform is not claimed to be production-ready against Pesapal until it has
-been exercised against the official Pesapal sandbox end-to-end.
+## Currency
+
+All prices and totals are in Ugandan Shillings (UGX).

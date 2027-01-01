@@ -10,8 +10,8 @@ export default function CheckoutSuccessPage() {
       <CheckCircle2 className="h-16 w-16 text-emerald-600" />
       <h1 className="mt-4 text-3xl font-bold">Order placed</h1>
       <p className="mt-2 max-w-md text-muted-foreground">
-        Thank you for your order. Your payment is being processed and confirmed with Pesapal.
-        You will receive a confirmation email once it is verified.
+        Thank you for your order. Your order has been received and is awaiting payment.
+        You will receive a confirmation email once payment is verified.
       </p>
       <div className="mt-8 flex gap-3">
         <Button asChild>

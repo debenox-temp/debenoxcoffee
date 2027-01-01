@@ -1,50 +1,45 @@
 # Security
 
-## Threat model & controls
+## Data isolation
 
-| Risk | Control |
-|------|---------|
-| ERPNext credentials leaked to browser | API key/secret live only in the Next.js server environment; `ERPNEXT_*` are never sent to the client |
-| Unauthorized ERPNext resource access | Customers call only whitelisted `custom_ecommerce` methods, never raw `frappe.client`/`get_list` |
-| Customer data exfiltration | Every customer-scoped method resolves the `Customer` from the verified identity and asserts ownership on the server |
-| Arbitrary customer-id spoofing | Browser never supplies a customer id; the server maps identity `subject` → `Customer Identity` → `Customer` |
-| Token forgery | Session JWT is signed HS256 with `SESSION_SECRET` and verified server-side on every request |
-| CSRF | Auth via HTTP-only SameSite=Lax cookies; state-changing API routes validate the session |
-| XSS | React escaping + Tailwind/Next defaults; no `dangerouslySetInnerHTML` on user data |
-| Payment spoofing | Payment success is only recorded after an independent Pesapal status check (never from the redirect or a browser claim) |
-| Duplicate payments | Idempotent IPN handling + unique constraint on Pesapal confirmation code |
-| Over-charging / price tampering | Prices and totals are recomputed from ERPNext server-side; browser totals ignored |
-| Overselling | Stock reserved via ERPNext reservation at checkout; released on cancel/expiry |
-| Secrets in git | `.env*` gitignored; `.env.example` is the only tracked env file |
-| Open redirects | `next`/`redirect_uri` params validated to app origins |
+- PostgreSQL is the only data store. Its container is **not** published to the
+  host and is reachable only on the internal Compose network.
+- The `DATABASE_URL` credential is server-side only; it is never exposed to
+  browser JavaScript.
 
-## Least-privilege ERPNext integration account
+## Authorization
 
-Create a dedicated ERPNext user (not `Administrator`) with a custom role
-`Ecommerce API` granting only the DocType permissions the app needs. The app's
-`constants.INTEGRATION_ROLE` and the `admin_*` methods assert this role.
+- Customer ownership checks are enforced in the data layer: every customer
+  query filters by the authenticated subject (`customers.id`).
+- Admin-only pages verify the `administrator` role server-side before
+  rendering data.
+- Order totals and prices are computed server-side; client-supplied totals are
+  never trusted.
 
-## Identity mapping
+## Sessions
 
-- The identity `subject` is the stable key mapped to ERPNext `Customer Identity`.
-- In demo mode the subject is a fixed demo identifier; a live deployment would
-  substitute a real identity provider without changing this mapping contract.
-- Roles `customer` and `administrator` gate storefront vs. admin access.
+- Sessions are signed with `SESSION_SECRET` (HS256) using `jose`.
+- Cookies are `httpOnly`, `sameSite=lax`, and `secure` in production.
 
-## Cookies
+## Secrets
 
-- `debenox_session` — HTTP-only, `Secure` in production, `SameSite=Lax`, 8h TTL.
+- Never commit `.env` or real credentials.
+- `.env.example` and `apps/web/.env.example` contain placeholders only.
 
-## Payments & receipts
+## Database
 
-- Only `Successful` (Pesapal `COMPLETED`) payments produce a `Payment Entry` and
-  a `Payment Receipt` PDF.
-- Amount, currency and reference are validated against the Sales Order.
-- Every payment-setting change and every IPN is written to
-  `Ecommerce Audit Log`.
+- Use a strong, unique `POSTGRES_PASSWORD`.
+- Restrict network access to the database container.
+- Back up regularly (see [deployment.md](deployment.md)).
 
-## Backups
+## Out of scope (external services)
 
-- MariaDB dump daily (see `docs/deployment.md`).
-- Receipt PDFs and site files stored on a persistent volume, backed up with the
-  database.
+The following require real credentials or third-party approval and are **not**
+wired up in this codebase:
+
+- Payment gateway integration (e.g. Pesapal) and its settlement configuration.
+- Transactional email delivery (Gmail/Google Workspace SMTP).
+- A production identity provider.
+
+Do not consider these production-ready until configured and tested against the
+real service or its official sandbox.

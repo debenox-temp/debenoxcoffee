@@ -1,11 +1,5 @@
 # Dependencies
 node_modules/
-__pycache__/
-*.pyc
-*.pyo
-.pytest_cache/
-.coverage
-htmlcov/
 
 # Next.js
 .next/
@@ -24,7 +18,6 @@ apps/web/.env.*.local
 # Build artifacts
 dist/
 build/
-*.egg-info/
 
 # Logs
 *.log
@@ -38,6 +31,3 @@ npm-debug.log*
 
 # Local screenshots / preview scratch
 preview/
-
-# Frappe site assets
-frappe-apps/**/sites/
