@@ -1,0 +1,14 @@
+[
+  {
+    "url": "https://github.com/frappe/frappe",
+    "branch": "version-15-hotfix"
+  },
+  {
+    "url": "https://github.com/frappe/erpnext",
+    "branch": "version-15-hotfix"
+  },
+  {
+    "url": "https://github.com/your-org/custom_ecommerce",
+    "branch": "main"
+  }
+]

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "custom_ecommerce"
+authors = [{ name = "Business Name", email = "sales@domainname.com" }]
+description = "E-commerce API, Pesapal payments, receipts and identity mapping for ERPNext"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["version"]
+license = { file = "LICENSE" }
+
+[project.entry-points]
+# no console scripts
