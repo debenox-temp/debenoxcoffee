@@ -6,10 +6,10 @@
 #   docker build -f infrastructure/docker/Dockerfile -t debenox/erpnext .
 # ============================================================================
 
-ARG FRAPPE_BRANCH=version-15-hotfix
+ARG FRAPPE_BRANCH=version-16-hotfix
 FROM frappe/frappe:${FRAPPE_BRANCH}
 
-ARG FRAPPE_BRANCH=version-15-hotfix
+ARG FRAPPE_BRANCH=version-16-hotfix
 
 USER frappe
 WORKDIR /home/frappe/frappe-bench

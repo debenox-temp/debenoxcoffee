@@ -1,7 +1,7 @@
 services:
 
   configurator:
-    image: frappe/erpnext:v15
+    image: frappe/erpnext:v16
     restart: on-failure
     entrypoint:
       - bash
@@ -54,7 +54,7 @@ services:
       - redis-queue-data:/data
 
   create-site:
-    image: frappe/erpnext:v15
+    image: frappe/erpnext:v16
     restart: "no"
     entrypoint:
       - bash
@@ -78,7 +78,7 @@ services:
         condition: service_completed_successfully
 
   backend:
-    image: frappe/erpnext:v15
+    image: frappe/erpnext:v16
     restart: unless-stopped
     command: ["bench", "serve", "--port", "8000"]
     volumes:
@@ -89,7 +89,7 @@ services:
         condition: service_completed_successfully
 
   frontend:
-    image: frappe/erpnext:v15
+    image: frappe/erpnext:v16
     restart: unless-stopped
     command: ["nginx-entrypoint.sh"]
     environment:
@@ -109,7 +109,7 @@ services:
       - websocket
 
   websocket:
-    image: frappe/erpnext:v15
+    image: frappe/erpnext:v16
     restart: unless-stopped
     command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
     volumes:
@@ -117,7 +117,7 @@ services:
       - logs:/home/frappe/frappe-bench/logs
 
   worker-short:
-    image: frappe/erpnext:v15
+    image: frappe/erpnext:v16
     restart: unless-stopped
     command: ["bench", "worker", "--queue", "short,default"]
     volumes:
@@ -128,7 +128,7 @@ services:
         condition: service_completed_successfully
 
   worker-long:
-    image: frappe/erpnext:v15
+    image: frappe/erpnext:v16
     restart: unless-stopped
     command: ["bench", "worker", "--queue", "long,default"]
     volumes:
@@ -139,7 +139,7 @@ services:
         condition: service_completed_successfully
 
   scheduler:
-    image: frappe/erpnext:v15
+    image: frappe/erpnext:v16
     restart: unless-stopped
     command: ["bench", "schedule"]
     volumes:

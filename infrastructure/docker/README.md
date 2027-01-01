@@ -17,7 +17,7 @@ docker build -f infrastructure/docker/Dockerfile -t debenox/erpnext .
 Override `FRAPPE_BRANCH` to pin Frappe/ERPNext:
 
 ```bash
-docker build --build-arg FRAPPE_BRANCH=version-15-hotfix \
+docker build --build-arg FRAPPE_BRANCH=version-16-hotfix \
   -f infrastructure/docker/Dockerfile -t debenox/erpnext .
 ```
 

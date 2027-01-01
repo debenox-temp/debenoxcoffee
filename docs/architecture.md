@@ -203,7 +203,7 @@ Customer ──► Next.js checkout ──► ERPNext custom_ecommerce.api.check
 - ERPNext `Bin`/`Stock Ledger Entry` is the only stock truth. Next.js asks
   `custom_ecommerce.api.get_product_availability` (warehouse-aware, real-time).
 - **Overselling prevention:** checkout re-checks availability and uses ERPNext
-  **Stock Reservation Entry** (Frappe/ERPNext v15) to reserve against the Sales
+  **Stock Reservation Entry** (Frappe/ERPNext v15+) to reserve against the Sales
   Order; reservation is released on cancellation/expiry.
 - Fulfilment: `Delivery Note` for delivery, or direct sales-flow collection.
   Delivery/collection metadata (district, instructions, collection point, phone)
