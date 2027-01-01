@@ -1,10 +1,11 @@
+yaml
 # ============================================================================
 # Debenox Coffee — PostgreSQL + Next.js storefront
 #
-#   shop.yourdomain.com -> storefront (Next.js)
-#   postgres            -> private (not published to the host)
-#
-# The schema + seed are applied automatically on first boot from db/init.sql.
+# Domain: https://debenoxcoffee.debenox.com
+# Frontend service: frontend
+# Database service: postgres
+# Internal frontend port: 3000
 # ============================================================================
 
 services:
@@ -19,20 +20,24 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-debenox} -d ${POSTGRES_DB:-debenox}"]
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-debenox} -d ${POSTGRES_DB:-debenox}
       interval: 10s
       timeout: 5s
       retries: 5
 
-  storefront:
+  frontend:
     build:
       context: ./apps/web
     restart: unless-stopped
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-debenox}:${POSTGRES_PASSWORD:-debenox}@postgres:5432/${POSTGRES_DB:-debenox}
-      APP_URL: ${APP_URL:-http://localhost:3000}
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-secret}
+      APP_URL: https://debenoxcoffee.debenox.com
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set}
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
     ports:
       - "3000:3000"
     depends_on:
