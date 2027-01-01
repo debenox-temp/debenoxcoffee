@@ -1,21 +1,22 @@
 
 # ============================================================================
-# Debenox Coffee - Production Docker Stack
+# DEBENOX COFFEE - PRODUCTION STACK
 #
-# Storefront : https://debenoxcoffee.debenox.com
+# Storefront : https://debenoxcoffee.debenox.com (separate Dokploy service)
 # ERPNext    : https://erp.debenox.com
 # Keycloak   : https://auth.debenox.com
 #
-# ERPNext Version: 16
-# Database: MariaDB 11.8
-# Keycloak Database: PostgreSQL 16
+# ERPNext v16
+# MariaDB 11.8
+# Keycloak 25
+# PostgreSQL 16
 # ============================================================================
 
 name: debenox
 
 x-erpnext-image: &erpnext-image
-  image: debenox/erpnext:v16
-  pull_policy: never
+  image: ${IMAGE_NAME:-frappe/erpnext}:${VERSION:-version-16}
+  pull_policy: always
   restart: unless-stopped
   volumes:
     - sites:/home/frappe/frappe-bench/sites
@@ -23,205 +24,9 @@ x-erpnext-image: &erpnext-image
 
 services:
 
-  # --------------------------------------------------------------------------
-  # ERPNext first-installation configuration
-  # --------------------------------------------------------------------------
-
-  configurator:
-    <<: *erpnext-image
-    restart: "no"
-    build:
-      context: .
-      dockerfile: infrastructure/docker/Dockerfile
-    entrypoint:
-      - bash
-      - -ec
-    command:
-      - |
-        ls -1 apps > sites/apps.txt
-        bench set-config -g db_host "$$DB_HOST"
-        bench set-config -gp db_port "$$DB_PORT"
-        bench set-config -g redis_cache "redis://$$REDIS_CACHE"
-        bench set-config -g redis_queue "redis://$$REDIS_QUEUE"
-        bench set-config -g redis_socketio "redis://$$REDIS_QUEUE"
-        bench set-config -gp socketio_port "$$SOCKETIO_PORT"
-        bench set-config -g webserver_host backend
-        bench set-config -gp webserver_port 8000
-    environment:
-      DB_HOST: mariadb
-      DB_PORT: "3306"
-      REDIS_CACHE: redis-cache:6379
-      REDIS_QUEUE: redis-queue:6379
-      SOCKETIO_PORT: "9000"
-    networks:
-      - internal
-      - default
-    depends_on:
-      mariadb:
-        condition: service_healthy
-      redis-cache:
-        condition: service_healthy
-      redis-queue:
-        condition: service_healthy
-
-  # --------------------------------------------------------------------------
-  # Create ERPNext site automatically on first installation
-  # --------------------------------------------------------------------------
-
-  create-site:
-    <<: *erpnext-image
-    restart: "no"
-    entrypoint:
-      - bash
-      - -c
-    command:
-      - |
-        wait-for-it -t 120 mariadb:3306
-        wait-for-it -t 120 redis-cache:6379
-        wait-for-it -t 120 redis-queue:6379
-
-        if [ -d "sites/$${SITE_NAME}" ]; then
-          echo "ERPNext site already exists. Skipping creation."
-        else
-          bench new-site \
-            --mariadb-user-host-login-scope='%' \
-            --admin-password "$${SITE_ADMIN_PASSWORD}" \
-            --db-root-username root \
-            --db-root-password "$${MYSQL_ROOT_PASSWORD}" \
-            --install-app erpnext \
-            --set-default "$${SITE_NAME}"
-        fi
-    environment:
-      SITE_NAME: ${ERP_SITE_NAME:-erp.debenox.com}
-      SITE_ADMIN_PASSWORD: ${ERP_ADMIN_PASSWORD:?Set ERP_ADMIN_PASSWORD in .env}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
-    networks:
-      - internal
-      - default
-    depends_on:
-      configurator:
-        condition: service_completed_successfully
-      mariadb:
-        condition: service_healthy
-      redis-cache:
-        condition: service_healthy
-      redis-queue:
-        condition: service_healthy
-
-  # --------------------------------------------------------------------------
-  # ERPNext backend
-  # --------------------------------------------------------------------------
-
-  backend:
-    <<: *erpnext-image
-    build:
-      context: .
-      dockerfile: infrastructure/docker/Dockerfile
-    environment:
-      DB_HOST: mariadb
-      DB_PORT: "3306"
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
-      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
-    networks:
-      - default
-      - internal
-    depends_on:
-      create-site:
-        condition: service_completed_successfully
-
-  # --------------------------------------------------------------------------
-  # ERPNext frontend / Nginx
-  # --------------------------------------------------------------------------
-
-  frontend:
-    <<: *erpnext-image
-    command:
-      - nginx-entrypoint.sh
-    stop_signal: SIGQUIT
-    stop_grace_period: 10s
-    environment:
-      BACKEND: backend:8000
-      SOCKETIO: websocket:9000
-      FRAPPE_SITE_NAME_HEADER: ${ERP_SITE_NAME:-erp.debenox.com}
-      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
-      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
-      UPSTREAM_REAL_IP_RECURSIVE: "off"
-      PROXY_READ_TIMEOUT: "120"
-      CLIENT_MAX_BODY_SIZE: 50m
-    ports:
-      - "8080:8080"
-    networks:
-      - default
-    depends_on:
-      - backend
-      - websocket
-
-  # --------------------------------------------------------------------------
-  # ERPNext WebSocket
-  # --------------------------------------------------------------------------
-
-  websocket:
-    <<: *erpnext-image
-    command:
-      - node
-      - /home/frappe/frappe-bench/apps/frappe/socketio.js
-    environment:
-      FRAPPE_REDIS_CACHE: redis://redis-cache:6379
-      FRAPPE_REDIS_QUEUE: redis://redis-queue:6379
-    networks:
-      - default
-      - internal
-    depends_on:
-      create-site:
-        condition: service_completed_successfully
-
-  # --------------------------------------------------------------------------
-  # ERPNext workers
-  # --------------------------------------------------------------------------
-
-  worker-short:
-    <<: *erpnext-image
-    command:
-      - bench
-      - worker
-      - --queue
-      - short,default
-    networks:
-      - default
-      - internal
-    depends_on:
-      create-site:
-        condition: service_completed_successfully
-
-  worker-long:
-    <<: *erpnext-image
-    command:
-      - bench
-      - worker
-      - --queue
-      - long,default,short
-    networks:
-      - default
-      - internal
-    depends_on:
-      create-site:
-        condition: service_completed_successfully
-
-  scheduler:
-    <<: *erpnext-image
-    command:
-      - bench
-      - schedule
-    networks:
-      - default
-      - internal
-    depends_on:
-      create-site:
-        condition: service_completed_successfully
-
-  # --------------------------------------------------------------------------
-  # MariaDB - ERPNext database
-  # --------------------------------------------------------------------------
+  # ==========================================================================
+  # MARIADB
+  # ==========================================================================
 
   mariadb:
     image: mariadb:11.8
@@ -230,36 +35,28 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --skip-character-set-client-handshake
-      - --innodb-snapshot-isolation=OFF
+      - --skip-innodb-read-only-compressed
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
     volumes:
       - mariadb-data:/var/lib/mysql
     healthcheck:
-      test:
-        - CMD
-        - healthcheck.sh
-        - --connect
-        - --innodb_initialized
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 15
+      start_period: 120s
     networks:
       - internal
 
-  # --------------------------------------------------------------------------
-  # Redis cache
-  # --------------------------------------------------------------------------
+  # ==========================================================================
+  # REDIS
+  # ==========================================================================
 
   redis-cache:
     image: redis:6.2-alpine
     restart: unless-stopped
-    command:
-      - redis-server
-      - --appendonly
-      - "no"
+    command: redis-server --port 6379 --appendonly no
     volumes:
       - redis-cache-data:/data
     healthcheck:
@@ -270,17 +67,10 @@ services:
     networks:
       - internal
 
-  # --------------------------------------------------------------------------
-  # Redis queue
-  # --------------------------------------------------------------------------
-
   redis-queue:
     image: redis:6.2-alpine
     restart: unless-stopped
-    command:
-      - redis-server
-      - --appendonly
-      - "no"
+    command: redis-server --port 6379 --appendonly no
     volumes:
       - redis-queue-data:/data
     healthcheck:
@@ -291,9 +81,255 @@ services:
     networks:
       - internal
 
-  # --------------------------------------------------------------------------
-  # Keycloak PostgreSQL database
-  # --------------------------------------------------------------------------
+  redis-socketio:
+    image: redis:6.2-alpine
+    restart: unless-stopped
+    command: redis-server --port 6379 --appendonly no
+    volumes:
+      - redis-socketio-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  # ==========================================================================
+  # ERPNext CONFIGURATOR
+  # ==========================================================================
+
+  configurator:
+    <<: *erpnext-image
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -e
+        echo "Configuring ERPNext..."
+
+        if [ ! -s sites/common_site_config.json ]; then
+          echo "{}" > sites/common_site_config.json
+        fi
+
+        ls -1 apps > sites/apps.txt
+
+        bench set-config -g db_host mariadb
+        bench set-config -gp db_port 3306
+
+        bench set-config -g redis_cache redis://redis-cache:6379
+        bench set-config -g redis_queue redis://redis-queue:6379
+        bench set-config -g redis_socketio redis://redis-socketio:6379
+
+        bench set-config -gp socketio_port 9000
+
+        echo "ERPNext configuration complete."
+
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-queue:
+        condition: service_healthy
+      redis-socketio:
+        condition: service_healthy
+
+    networks:
+      - internal
+
+  # ==========================================================================
+  # CREATE ERPNext SITE
+  # ==========================================================================
+
+  create-site:
+    <<: *erpnext-image
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+
+    command:
+      - |
+        set -e
+
+        echo "Waiting for ERPNext dependencies..."
+
+        wait-for-it -t 300 mariadb:3306
+        wait-for-it -t 120 redis-cache:6379
+        wait-for-it -t 120 redis-queue:6379
+        wait-for-it -t 120 redis-socketio:6379
+
+        SITE="$$SITE_NAME"
+
+        if [ -d "sites/$$SITE" ]; then
+          echo "Site $$SITE already exists. Skipping creation."
+          exit 0
+        fi
+
+        echo "Creating ERPNext site: $$SITE"
+
+        bench new-site \
+          --mariadb-user-host-login-scope='%' \
+          --admin-password="$$SITE_ADMIN_PASSWORD" \
+          --db-root-username=root \
+          --db-root-password="$$MYSQL_ROOT_PASSWORD" \
+          --install-app erpnext \
+          --set-default \
+          "$$SITE"
+
+        bench --site "$$SITE" enable-scheduler
+
+        echo "ERPNext site successfully created."
+
+    environment:
+      SITE_NAME: ${ERP_SITE_NAME:-erp.debenox.com}
+      SITE_ADMIN_PASSWORD: ${ERP_ADMIN_PASSWORD:?Set ERP_ADMIN_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+
+    depends_on:
+      configurator:
+        condition: service_completed_successfully
+      mariadb:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+      redis-queue:
+        condition: service_healthy
+      redis-socketio:
+        condition: service_healthy
+
+    networks:
+      - internal
+
+  # ==========================================================================
+  # ERPNext BACKEND
+  # ==========================================================================
+
+  backend:
+    <<: *erpnext-image
+    depends_on:
+      create-site:
+        condition: service_completed_successfully
+    networks:
+      - default
+      - internal
+    healthcheck:
+      test: ["CMD", "wait-for-it", "127.0.0.1:8000"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 60s
+
+  # ==========================================================================
+  # ERPNext FRONTEND
+  # ==========================================================================
+
+  frontend:
+    <<: *erpnext-image
+    command:
+      - nginx-entrypoint.sh
+    stop_signal: SIGQUIT
+    stop_grace_period: 10s
+    environment:
+      BACKEND: backend:8000
+      FRAPPE_SITE_NAME_HEADER: ${ERP_SITE_NAME:-erp.debenox.com}
+      SOCKETIO: websocket:9000
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: "120"
+      CLIENT_MAX_BODY_SIZE: 50m
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      backend:
+        condition: service_started
+      websocket:
+        condition: service_started
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD", "wait-for-it", "127.0.0.1:8080"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+
+  # ==========================================================================
+  # ERPNext WEBSOCKET
+  # ==========================================================================
+
+  websocket:
+    <<: *erpnext-image
+    command:
+      - node
+      - /home/frappe/frappe-bench/apps/frappe/socketio.js
+    depends_on:
+      create-site:
+        condition: service_completed_successfully
+    networks:
+      - default
+      - internal
+
+  # ==========================================================================
+  # ERPNext WORKERS
+  # ==========================================================================
+
+  worker-default:
+    <<: *erpnext-image
+    command:
+      - bench
+      - worker
+      - --queue
+      - default
+    depends_on:
+      create-site:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
+  worker-short:
+    <<: *erpnext-image
+    command:
+      - bench
+      - worker
+      - --queue
+      - short,default
+    depends_on:
+      create-site:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
+  worker-long:
+    <<: *erpnext-image
+    command:
+      - bench
+      - worker
+      - --queue
+      - long,default
+    depends_on:
+      create-site:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
+  # ==========================================================================
+  # ERPNext SCHEDULER
+  # ==========================================================================
+
+  scheduler:
+    <<: *erpnext-image
+    command:
+      - bench
+      - schedule
+    depends_on:
+      create-site:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
+  # ==========================================================================
+  # KEYCLOAK DATABASE
+  # ==========================================================================
 
   keycloak-db:
     image: postgres:16-alpine
@@ -312,9 +348,9 @@ services:
     networks:
       - internal
 
-  # --------------------------------------------------------------------------
-  # Keycloak identity provider
-  # --------------------------------------------------------------------------
+  # ==========================================================================
+  # KEYCLOAK
+  # ==========================================================================
 
   keycloak:
     image: quay.io/keycloak/keycloak:25.0
@@ -329,55 +365,23 @@ services:
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
       KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     volumes:
       - ./infrastructure/keycloak:/opt/keycloak/data/import:ro
-    networks:
-      - default
-      - internal
     depends_on:
       keycloak-db:
         condition: service_healthy
-
-  # --------------------------------------------------------------------------
-  # Next.js storefront
-  # --------------------------------------------------------------------------
-
-  storefront:
-    build:
-      context: ./apps/web
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-
-      DEMO_MODE: ${DEMO_MODE:-false}
-      NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-false}
-
-      APP_URL: ${APP_URL:?Set APP_URL in .env}
-      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
-
-      ERPNEXT_URL: ${ERPNEXT_URL:-https://erp.debenox.com}
-      ERPNEXT_API_KEY: ${ERPNEXT_API_KEY:-}
-      ERPNEXT_API_SECRET: ${ERPNEXT_API_SECRET:-}
-
-      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-https://auth.debenox.com}
-      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-business-platform}
-      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-}
-      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-}
-    ports:
-      - "3000:3000"
     networks:
       - default
-    depends_on:
-      - backend
-      - keycloak
+      - internal
 
-# ============================================================================
-# Persistent volumes
-# ============================================================================
+# ==========================================================================
+# VOLUMES
+# ==========================================================================
 
 volumes:
   sites:
@@ -385,11 +389,12 @@ volumes:
   mariadb-data:
   redis-cache-data:
   redis-queue-data:
+  redis-socketio-data:
   keycloak-db-data:
 
-# ============================================================================
-# Networks
-# ============================================================================
+# ==========================================================================
+# NETWORKS
+# ==========================================================================
 
 networks:
   default:
