@@ -45,18 +45,23 @@ const config: Config = {
           foreground: "hsl(var(--card-foreground))",
         },
         // Debenox Coffee brand palette
+        //   #0073AA (primary) · #191E23 (dark) · #F0F0F1 (light)
+        //   #FFFFFF (white) · #00A0D2 (accent)
         brand: {
-          50: "#f5f3ef",
-          100: "#e8e2d6",
-          200: "#d2c5ad",
-          300: "#b9a37f",
-          400: "#a3875c",
-          500: "#8b6f45",
-          600: "#6f5737",
-          700: "#5a4630",
-          800: "#3e3023",
-          900: "#2a2118",
-          950: "#1a1510",
+          50: "#eaf6fb",
+          100: "#d3edf7",
+          200: "#addcf0",
+          300: "#79c4e5",
+          400: "#3da8d6",
+          500: "#00a0d2",
+          600: "#0085b4",
+          700: "#0073aa",
+          800: "#005c88",
+          900: "#123a4d",
+          950: "#191e23",
+        },
+        fontFamily: {
+          sans: "var(--font-inter), system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
         },
       },
       borderRadius: {

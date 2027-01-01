@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSessionToken, SESSION_COOKIE } from "@/lib/auth/session";
+import { absoluteUrl, isHttps } from "@/lib/redirect";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +29,11 @@ export async function GET(req: NextRequest) {
           roles: ["customer"],
         },
   );
-  const res = NextResponse.redirect(new URL(safeNext, req.url));
+  const res = NextResponse.redirect(absoluteUrl(req, safeNext));
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps(req),
     path: "/",
     maxAge: 60 * 60 * 8,
   });

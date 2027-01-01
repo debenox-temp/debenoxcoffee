@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Coffee, ShieldCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,20 +25,20 @@ export function LoginForm({ next }: LoginFormProps) {
         </CardHeader>
         <CardContent className="space-y-4">
           <Button asChild className="w-full" size="lg">
-            <Link href={`/api/auth/login?demo=1&next=${encodeURIComponent(target)}`}>
+            <a href={`/api/auth/login?demo=1&next=${encodeURIComponent(target)}`}>
               <Sparkles className="mr-2 h-4 w-4" /> Continue as customer
-            </Link>
+            </a>
           </Button>
           <Button asChild className="w-full" size="lg" variant="outline">
-            <Link href="/api/auth/login?demo=admin&next=%2Fadmin">
+            <a href="/api/auth/login?demo=admin&next=%2Fadmin">
               <ShieldCheck className="mr-2 h-4 w-4" /> Continue as administrator
-            </Link>
+            </a>
           </Button>
           <div className="text-center text-sm text-muted-foreground">
             Don&apos;t have an account?{" "}
-            <Link href="/api/auth/register" className="text-brand-700 hover:underline">
+            <a href="/api/auth/register" className="text-brand-700 hover:underline">
               Create one
-            </Link>
+            </a>
           </div>
         </CardContent>
       </Card>

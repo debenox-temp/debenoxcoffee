@@ -12,35 +12,25 @@ export default async function HomePage() {
   return (
     <div>
       {/* Hero */}
-      <section className="relative overflow-hidden bg-brand-950 text-brand-50">
-        <div className="container grid gap-10 py-20 md:grid-cols-2 md:items-center md:py-28">
-          <div>
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-brand-700 bg-brand-900/60 px-3 py-1 text-xs font-medium">
-              <Coffee className="h-3.5 w-3.5" /> Premium Ugandan produce
-            </p>
-            <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
-              Fresh coffee &amp; produce, delivered to your door
-            </h1>
-            <p className="mt-4 max-w-xl text-brand-200">
-              Debenox Coffee brings you premium green coffee beans and farm-fresh plantain,
-              sourced directly from Ugandan farmers. Order online and pay securely with
-              Pesapal — Mobile Money or bank.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg">
-                <Link href="/products">
-                  Shop now <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="border-brand-700 text-brand-100 hover:bg-brand-900">
-                <Link href="/products?category=Coffee">Browse coffee</Link>
-              </Button>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            {products.data.slice(0, 2).map((p) => (
-              <ProductCard key={p.item_code} product={p} />
-            ))}
+      <section className="relative overflow-hidden bg-brand-950 text-white">
+        <div className="container py-24 text-center md:py-32">
+          <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-white sm:text-5xl">
+            From the Heart of the Okoro Highlands
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-brand-200">
+            Discover the rich taste of Ugandan coffee, grown with care in the fertile highlands
+            of Zombo District. At Debenox Coffee, we bring you premium, farm-fresh Arabica coffee
+            from our roots in Okoro.
+          </p>
+          <p className="mt-6 text-lg font-semibold text-brand-100">
+            Experience the taste of our land.
+          </p>
+          <div className="mt-8 flex justify-center">
+            <Button asChild size="lg">
+              <Link href="/products">
+                Shop now <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
           </div>
         </div>
       </section>
